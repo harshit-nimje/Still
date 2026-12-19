@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tally-apks
+          name: still-apks
           if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/app-debug.apk
@@ -46,14 +46,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: tally-apks
+          name: still-apks
           path: apk
 
       - name: Name the APKs
         run: |
           mkdir -p out
-          cp apk/release/*.apk out/Tally.apk
-          cp apk/debug/*.apk out/Tally-debug.apk
+          cp apk/release/*.apk out/Still.apk
+          cp apk/debug/*.apk out/Still-debug.apk
           ls -lR apk out
 
       - name: Write release notes
@@ -61,12 +61,12 @@ jobs:
           cat > notes.md <<EOF
           APK built from commit ${GITHUB_SHA:0:7} on $(date -u +'%d %b %Y, %H:%M UTC').
 
-          - **Tally.apk** — release build, minified, signed with the debug key. Sideload it directly.
-          - **Tally-debug.apk** — debug build, same features, debuggable.
+          - **Still.apk** — release build, minified, signed with the debug key. Sideload it directly.
+          - **Still-debug.apk** — debug build, same features, debuggable.
 
-          Install: open the APK on your phone (allow "install unknown apps" for your browser), or run \`adb install -r Tally.apk\`.
+          Install: open the APK on your phone (allow "install unknown apps" for your browser), or run \`adb install -r Still.apk\`.
 
-          Direct link to the newest build: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Tally.apk
+          Direct link to the newest build: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Still.apk
           EOF
           cat notes.md
 
@@ -77,7 +77,7 @@ jobs:
           gh release create "build-${GITHUB_RUN_NUMBER}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Tally build ${GITHUB_RUN_NUMBER}" \
+            --title "Still build ${GITHUB_RUN_NUMBER}" \
             --notes-file notes.md \
             --latest \
-            out/Tally.apk out/Tally-debug.apk
+            out/Still.apk out/Still-debug.apk

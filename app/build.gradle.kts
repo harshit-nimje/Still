@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.tally.app"
+    namespace = "com.still.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tally.app"
+        applicationId = "com.still.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

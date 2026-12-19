@@ -4,9 +4,9 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Tally"
+        android:label="Still"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Tally">
+        android:theme="@style/Theme.Still">
         <activity
             android:name=".MainActivity"
             android:exported="true"
