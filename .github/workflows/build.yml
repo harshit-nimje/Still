@@ -52,9 +52,9 @@ jobs:
       - name: Name the APKs
         run: |
           mkdir -p out
-          cp apk/app-release.apk out/Tally.apk
-          cp apk/app-debug.apk out/Tally-debug.apk
-          ls -l out
+          cp apk/release/*.apk out/Tally.apk
+          cp apk/debug/*.apk out/Tally-debug.apk
+          ls -lR apk out
 
       - name: Write release notes
         run: |
