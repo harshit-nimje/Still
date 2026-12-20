@@ -119,6 +119,7 @@ private val HINTS = listOf(
     "Tap empty space to write.",
     "Swipe up from the bottom for settings.",
     "Swipe left on the empty space below: your screen time.",
+    "Swipe right on the empty space below: your habits.",
     "Don't overwork yourself. Fewer, finished.",
     "One step is enough.",
 )
@@ -134,7 +135,12 @@ private val placeSpec = spring<IntOffset>(dampingRatio = 1f, stiffness = 120f)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, onInsights: () -> Unit = {}) {
+fun HomeScreen(
+    vm: ThoughtViewModel = viewModel(),
+    onSettings: () -> Unit = {},
+    onInsights: () -> Unit = {},
+    onHabits: () -> Unit = {},
+) {
     val p = LocalPalette.current
     val all by vm.thoughts.collectAsStateWithLifecycle()
     val now = all.filter { !it.later }
@@ -160,6 +166,7 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, 
     val imeVisible = WindowInsets.isImeVisible
     val curSettings by rememberUpdatedState(onSettings)
     val curInsights by rememberUpdatedState(onInsights)
+    val curHabits by rememberUpdatedState(onHabits)
     // Settings open only from calm: not while shaping a task, not while the keyboard is up.
     val canOpenSettings by rememberUpdatedState(shapingId == null && !imeVisible)
 
@@ -289,6 +296,32 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, 
                             fired = true
                             Feel.holdStart(view)
                             curInsights()
+                        }
+                        if (!c.pressed) break
+                    }
+                }
+            }
+            // Swipe right on the empty space at the bottom to open habits: the mirror of insights, with the same
+            // Final-pass rule. A row that takes the swipe (release) has consumed the move, so this stays quiet.
+            .pointerInput(Unit) {
+                val trigger = 72.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (down.position.y < size.height * 0.55f) return@awaitEachGesture
+                    var dx = 0f
+                    var dy = 0f
+                    var taken = false
+                    var fired = false
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Final)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (c.isConsumed && c.position != c.previousPosition) taken = true
+                        dx += c.position.x - c.previousPosition.x
+                        dy += c.position.y - c.previousPosition.y
+                        if (!fired && !taken && dx > trigger && abs(dy) < dx * 0.5f && canOpenSettings) {
+                            fired = true
+                            Feel.holdStart(view)
+                            curHabits()
                         }
                         if (!c.pressed) break
                     }
@@ -471,9 +504,24 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, 
                 }
             }
 
-            // Insights has a door of its own. The swipe is a shortcut, not the way in: a page you cannot
-            // find is a page that does not exist. As quiet as the hint, so it reads as part of the page.
+            // Habits and insights each have a door of their own, one in each bottom corner. The swipe is a
+            // shortcut, not the way in: a page you cannot find is a page that does not exist. As quiet as the
+            // hint, so they read as part of the page.
             if (!imeVisible && shapingId == null) {
+                Text(
+                    "habits",
+                    color = p.ink.copy(alpha = .26f),
+                    fontFamily = Type.serif(300, italic = true),
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 24.dp, bottom = 18.dp)
+                        .clickable(remember { MutableInteractionSource() }, null) {
+                            Feel.select(view, true)
+                            curHabits()
+                        },
+                )
                 Text(
                     "insights",
                     color = p.ink.copy(alpha = .26f),
