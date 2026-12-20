@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -65,22 +66,25 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
     val view = LocalView.current
     val curGranted by rememberUpdatedState(onGranted)
 
-    // Zero while no finger is down; otherwise the moment it landed.
+    // Zero while no finger is down; otherwise the moment it landed. [down] is the finger itself: the count runs
+    // on frames, so a perfectly still finger still reaches thirty, and it can only grant while [down] is true.
     var heldAt by remember { mutableLongStateOf(0L) }
     var heldMs by remember { mutableLongStateOf(0L) }
+    var down by remember { mutableStateOf(false) }
     val holding = heldAt != 0L
 
-    // The countdown is drawn here but decided by the finger: this effect only paints the number and clicks every
-    // five seconds. It never grants. Granting used to live here, and a count that outlived the finger could let
-    // you in after letting go — the page kept counting while the touch was gone.
+    // The count runs on frames, not on pointer events: a finger held perfectly still sends nothing to move, and
+    // a count that only advanced when the finger twitched never finished. It grants only while [down] is true, so
+    // letting go early still cannot let you in.
     LaunchedEffect(heldAt) {
         if (heldAt == 0L) {
             heldMs = 0L
             return@LaunchedEffect
         }
         var ticks = 0
-        while (heldAt != 0L) {
+        while (true) {
             val ms = (SystemClock.elapsedRealtime() - heldAt).coerceAtMost(Blocking.HOLD_MS)
+            if (!down) break
             heldMs = ms
             // A soft click every five seconds, so a held finger can tell it is still counting.
             val t = (ms / 5000L).toInt()
@@ -88,8 +92,17 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 ticks = t
                 if (ms < Blocking.HOLD_MS) Feel.dial(view)
             }
+            if (ms >= Blocking.HOLD_MS) {
+                down = false
+                heldAt = 0L
+                heldMs = 0L
+                Feel.begin(view)
+                curGranted()
+                return@LaunchedEffect
+            }
             withFrameNanos { }
         }
+        heldMs = 0L
     }
 
     val breathe by rememberInfiniteTransition(label = "breathe").animateFloat(
@@ -112,32 +125,23 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 .fillMaxWidth()
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val start = SystemClock.elapsedRealtime()
-                        heldAt = start
+                        val first = awaitFirstDown(requireUnconsumed = false)
+                        heldAt = SystemClock.elapsedRealtime()
                         heldMs = 0L
+                        down = true
                         Feel.holdStart(view)
-                        var earned = false
                         while (true) {
                             val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            val c = ev.changes.firstOrNull { it.id == first.id } ?: break
                             if (!c.pressed) break
                             // Sliding off the screen is leaving.
                             if (c.position.x < 0f || c.position.y < 0f || c.position.x > size.width || c.position.y > size.height) break
-                            // The one place a way in is earned, and it needs the finger still on the glass. Every
-                            // exit above drops out of the loop first, so letting go early can only ever mean no.
-                            if (SystemClock.elapsedRealtime() - start >= Blocking.HOLD_MS) {
-                                earned = true
-                                break
-                            }
                             c.consume()
                         }
+                        // The finger is gone, and with it any claim on the count.
+                        down = false
                         heldAt = 0L
                         heldMs = 0L
-                        if (earned) {
-                            Feel.begin(view)
-                            curGranted()
-                        }
                     }
                 }
         ) {

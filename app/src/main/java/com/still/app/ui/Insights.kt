@@ -41,6 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -231,7 +233,7 @@ fun InsightsPage(onClose: () -> Unit) {
                     else -> {
                         val most = max(1L, apps.maxOf { it.ms })
                         apps.forEach { AppRow(it, most) }
-                        Quiet("Swipe right if it helps you. Left if it steals your time. Hold a flagged one to take it off.", top = 18)
+                        Quiet("Swipe right if it helps you, left if it steals your time. Hold a flagged one for ten seconds to take it off.", top = 18)
                     }
                 }
             }
@@ -389,8 +391,10 @@ private fun AppRow(use: AppUse, most: Long) {
 
     var offsetX by remember { mutableFloatStateOf(0f) }
     var armed by remember { mutableIntStateOf(0) }
-    // How far a held finger is through the ten seconds that take a distracting flag off.
+    // How far a held finger is through the ten seconds that take a distracting flag off. Zero means no hold.
     var unflagFrac by remember { mutableFloatStateOf(0f) }
+    var holdAt by remember { mutableLongStateOf(0L) }
+    var holdDown by remember { mutableStateOf(false) }
     val reveal = (abs(offsetX) / threshold).coerceIn(0f, 1f)
     val tone by animateColorAsState(
         when (flag) {
@@ -400,6 +404,30 @@ private fun AppRow(use: AppUse, most: Long) {
         },
         tween(400), label = "tone",
     )
+
+    // Frames, not pointer events: a finger held still sends nothing to move, and a bar that only advanced on a
+    // twitch stuttered and could never finish. The flag comes off here, and only while [holdDown] is true.
+    LaunchedEffect(holdAt) {
+        if (holdAt == 0L) {
+            unflagFrac = 0f
+            return@LaunchedEffect
+        }
+        while (true) {
+            val held = SystemClock.elapsedRealtime() - holdAt
+            if (!holdDown) break
+            unflagFrac = Blocking.unflagFraction(held)
+            if (held >= Blocking.UNFLAG_MS) {
+                holdDown = false
+                holdAt = 0L
+                unflagFrac = 0f
+                Blocker.flag(use.pkg, Flag.NONE)
+                Feel.select(view, false)
+                return@LaunchedEffect
+            }
+            withFrameNanos { }
+        }
+        unflagFrac = 0f
+    }
 
     suspend fun settle() {
         animate(offsetX, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { x, _ -> offsetX = x }
@@ -438,28 +466,19 @@ private fun AppRow(use: AppUse, most: Long) {
                 .pointerInput(use.pkg, flag) {
                     if (flag != Flag.DISTRACTING) return@pointerInput
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val start = SystemClock.elapsedRealtime()
-                        unflagFrac = 0f
+                        val first = awaitFirstDown(requireUnconsumed = false)
+                        holdAt = SystemClock.elapsedRealtime()
+                        holdDown = true
                         Feel.holdStart(view)
-                        var earned = false
                         while (true) {
                             val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            val c = ev.changes.firstOrNull { it.id == first.id } ?: break
                             if (!c.pressed) break
-                            val held = SystemClock.elapsedRealtime() - start
-                            unflagFrac = Blocking.unflagFraction(held)
-                            if (held >= Blocking.UNFLAG_MS) {
-                                earned = true
-                                break
-                            }
                             c.consume()
                         }
+                        holdDown = false
+                        holdAt = 0L
                         unflagFrac = 0f
-                        if (earned) {
-                            Blocker.flag(use.pkg, Flag.NONE)
-                            Feel.select(view, false)
-                        }
                     }
                 }
                 .pointerInput(use.pkg) {
@@ -485,6 +504,10 @@ private fun AppRow(use: AppUse, most: Long) {
                             raw = 0f
                             armed = 0
                             when {
+                                // Swiping right would have made a distracting app useful, and a useful label comes
+                                // off with a tap: that was a free way around the ten-second hold. A flag that is
+                                // doing something only comes off the way it went on, by hand and by time.
+                                v > threshold && curFlag == Flag.DISTRACTING -> Feel.aside(view)
                                 v > threshold -> { Blocker.flag(use.pkg, Flag.USEFUL); Feel.select(view, true) }
                                 v < -threshold -> { Blocker.flag(use.pkg, Flag.DISTRACTING); Feel.select(view, true) }
                             }
