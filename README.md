@@ -6,6 +6,7 @@ dependencies — Jetpack Compose and Kotlin, and nothing else.
 [![latest release](https://img.shields.io/github/v/release/harshit-nimje/Still?label=download&color=6f80ff)](https://github.com/harshit-nimje/Still/releases/latest)
 [![min sdk](https://img.shields.io/badge/Android-8.0%2B-6f80ff)](https://developer.android.com/about/versions/oreo)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-6f80ff)](https://kotlinlang.org)
+[![licence](https://img.shields.io/badge/licence-MIT-6f80ff)](LICENSE)
 [![no network](https://img.shields.io/badge/network-none-6f80ff)](#privacy)
 
 ## Screenshots
@@ -131,4 +132,4 @@ listing go in `docs/screenshots/`.
 
 ## License
 
-© 2026 Harshit Nimje. All rights reserved — no licence is granted for reuse of this code yet.
+MIT — see [LICENSE](LICENSE). © 2026 Harshit Nimje.
