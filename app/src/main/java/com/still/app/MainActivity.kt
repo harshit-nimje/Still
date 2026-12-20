@@ -11,6 +11,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Feel.init(this)
+        Notifier.ensureChannels(this)
         setContent { StillTheme { Root() } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Feel.inForeground = true
+        Notifier.clearAll(this)
+    }
+
+    override fun onStop() {
+        Feel.inForeground = false
+        super.onStop()
     }
 }

@@ -1,6 +1,5 @@
 package com.still.app.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.still.app.Feel
 import com.still.app.Journey
 import com.still.app.ThoughtViewModel
 import kotlinx.coroutines.delay
@@ -97,11 +97,13 @@ private fun AskGoal(text: String, onText: (String) -> Unit, onNext: () -> Unit) 
     val p = LocalPalette.current
     val focus = remember { FocusRequester() }
     val fm = LocalFocusManager.current
+    val view = LocalView.current
     val appear = remember { Animatable(0f) }
     val ready = text.isNotBlank()
     val cont by animateFloatAsState(if (ready) 1f else 0f, tween(1400, delayMillis = 800, easing = Soft), label = "cont")
     val go = {
         if (ready) {
+            Feel.begin(view)
             fm.clearFocus()
             onNext()
         }
@@ -235,7 +237,7 @@ private fun AskDuration(idx: Int, onIdx: (Int) -> Unit, onDone: () -> Unit) {
                         start = curIdx
                         touched = true
                         held = true
-                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        Feel.rulerStart(view)
                     },
                     onHorizontalDrag = { change, dx ->
                         change.consume()
@@ -243,7 +245,7 @@ private fun AskDuration(idx: Int, onIdx: (Int) -> Unit, onDone: () -> Unit) {
                         val i = (start + (ax / stepPx).roundToInt()).coerceIn(0, DAYS.lastIndex)
                         if (i != curIdx) {
                             curOnIdx(i)
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            Feel.rulerStep(view, i)
                         }
                     },
                     onDragEnd = { held = false },
@@ -286,7 +288,7 @@ private fun AskDuration(idx: Int, onIdx: (Int) -> Unit, onDone: () -> Unit) {
                 fontSize = 22.sp,
                 modifier = Modifier
                     .graphicsLayer { alpha = set }
-                    .clickable(remember { MutableInteractionSource() }, null) { if (touched && !held) onDone() }
+                    .clickable(remember { MutableInteractionSource() }, null) { if (touched && !held) { Feel.begin(view); onDone() } }
                     .padding(horizontal = 24.dp, vertical = 10.dp),
             )
         }
@@ -351,6 +353,7 @@ private fun DaysCanvas(idx: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun Explain(onBegin: () -> Unit) {
     val p = LocalPalette.current
+    val view = LocalView.current
     val lines = listOf(
         "Add tasks. Don't overwork yourself.",
         "Hold a task, slide sideways: set a timer.",
@@ -402,7 +405,7 @@ private fun Explain(onBegin: () -> Unit) {
                 fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic,
                 fontSize = 24.sp,
                 modifier = Modifier
-                    .clickable(remember { MutableInteractionSource() }, null) { onBegin() }
+                    .clickable(remember { MutableInteractionSource() }, null) { Feel.begin(view); onBegin() }
                     .padding(vertical = 10.dp),
             )
         }

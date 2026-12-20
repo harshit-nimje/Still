@@ -1,6 +1,5 @@
 package com.still.app.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.still.app.DayLog
+import com.still.app.Feel
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 /**
@@ -40,6 +41,12 @@ fun Welcome(log: DayLog, onBegin: (carry: List<String>) -> Unit) {
     val today = remember { LocalDate.now().toEpochDay() }
     val label = if (today - log.day == 1L) "Yesterday" else "Last time"
     val n = log.missed.size
+
+    // The morning page opens with its own sound, after the crossfade has mostly settled.
+    LaunchedEffect(log) {
+        delay(500)
+        Feel.morning()
+    }
 
     val statement = when (n) {
         0 -> "Nothing left behind. A clean page."
@@ -137,7 +144,7 @@ fun Welcome(log: DayLog, onBegin: (carry: List<String>) -> Unit) {
                     Reveal(2400L + i * 180L) {
                         MissedRow(text, i in chosen) {
                             if (i in chosen) chosen.remove(i) else chosen.add(i)
-                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            Feel.select(view, i in chosen)
                         }
                     }
                 }
@@ -151,6 +158,7 @@ fun Welcome(log: DayLog, onBegin: (carry: List<String>) -> Unit) {
                     fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 24.sp,
                     modifier = Modifier
                         .clickable(remember { MutableInteractionSource() }, null) {
+                            Feel.begin(view)
                             onBegin(chosen.sorted().map { log.missed[it] })
                         }
                         .padding(vertical = 10.dp),

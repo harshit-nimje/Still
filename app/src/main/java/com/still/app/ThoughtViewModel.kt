@@ -78,7 +78,24 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
     /** The epoch day the current list belongs to; 0 before the goal is set. */
     private var dayStamp = prefs.getLong("day", 0L)
 
-    init { checkDay() }
+    /** The notification permission has been asked about once (it is asked when the first timer starts). */
+    var notifAsked by mutableStateOf(prefs.getBoolean("notifAsked", false))
+        private set
+
+    fun markNotifAsked() {
+        notifAsked = true
+        prefs.edit().putBoolean("notifAsked", true).apply()
+    }
+
+    /** The focus session in effect right now, if any. The focus-mode update starts from this. */
+    fun focusSession(now: Long = System.currentTimeMillis()): FocusSession? = Focus.current(_thoughts.value, now)
+
+    init {
+        checkDay()
+        // Alarms do not survive an app update; the timers on the page do. Put them back.
+        Notifier.ensureChannels(app)
+        Notifier.rescheduleAll(app, _thoughts.value)
+    }
 
     fun setGoal(text: String, days: Int) {
         val today = LocalDate.now().toEpochDay()
@@ -168,6 +185,8 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
             shaped = true
             prefs.edit().putBoolean("shaped", true).apply()
         }
+        // The bell for when the page is closed. A no-timer shape disarms it.
+        _thoughts.value.firstOrNull { it.id == id }?.let { Notifier.schedule(getApplication<Application>(), it) }
     }
 
     /** Bring a thought to the front of your attention. */
@@ -186,6 +205,7 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
         }
         released++
         learn()
+        Notifier.cancel(getApplication<Application>(), id)
     }
 
     fun setAside(id: Long) {
