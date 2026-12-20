@@ -20,12 +20,17 @@ import kotlin.math.pow
  *   *sonification* stream: no audio focus is taken, so your music keeps playing, and the ringer's silent
  *   mode silences the app too.
  * - Haptics go through View.performHapticFeedback, so the system's "touch feedback" setting still wins.
- * - The only switch is sound: long-press the weekday on the page.
+ * - Sound and haptics each have a switch in settings (swipe up from the bottom of the page); long-pressing the
+ *   weekday is still a shortcut for sound.
+ * - Dials click. Ruler steps and weight steps are real detents (a bright "tk" with a pitched body), not bell
+ *   notes, so sliding feels like turning a camera dial.
  */
 object Feel {
 
     enum class Cue(val res: Int, val gain: Float) {
         TICK(R.raw.still_tick, .50f),
+        CLICK(R.raw.still_click, .60f),
+        TOCK(R.raw.still_tock, .65f),
         PLUCK(R.raw.still_pluck, .60f),
         FOCUS(R.raw.still_focus, .45f),
         RELEASE(R.raw.still_release, .65f),
@@ -43,6 +48,10 @@ object Feel {
     /** True between the activity's onStart and onStop. A timer that ends now is handled by the page, not by a notification. */
     @Volatile var inForeground = false
 
+    /** Haptics on or off, on top of the system's own touch-feedback setting. */
+    var hapticsOn by mutableStateOf(true)
+        private set
+
     private var pool: SoundPool? = null
     private val ids = IntArray(Cue.values().size)
     private var prefs: android.content.SharedPreferences? = null
@@ -52,6 +61,7 @@ object Feel {
         val app = context.applicationContext
         prefs = app.getSharedPreferences("still", Context.MODE_PRIVATE)
         soundOn = prefs?.getBoolean("sound", true) ?: true
+        hapticsOn = prefs?.getBoolean("haptics", true) ?: true
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -66,6 +76,11 @@ object Feel {
         prefs?.edit()?.putBoolean("sound", on)?.apply()
     }
 
+    fun setHaptics(on: Boolean) {
+        hapticsOn = on
+        prefs?.edit()?.putBoolean("haptics", on)?.apply()
+    }
+
     private fun play(cue: Cue, rate: Float = 1f, vol: Float = 1f) {
         if (!soundOn) return
         val v = (cue.gain * vol).coerceIn(0f, 1f)
@@ -74,7 +89,7 @@ object Feel {
 
     // ---- haptic vocabulary (newer constants where they exist, the closest old one otherwise) ------
 
-    private fun buzz(v: View, kind: Int) { v.performHapticFeedback(kind) }
+    private fun buzz(v: View, kind: Int) { if (hapticsOn) v.performHapticFeedback(kind) }
 
     private val light get() =
         if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
@@ -113,13 +128,16 @@ object Feel {
     fun rulerStart(v: View) { play(Cue.HOLD, 1f, .7f); buzz(v, HapticFeedbackConstants.VIRTUAL_KEY) }
 
     /** The ruler moved to step [idx]. */
-    fun rulerStep(v: View, idx: Int) { play(Cue.TICK, Scale.rate(idx)); buzz(v, HapticFeedbackConstants.CLOCK_TICK) }
+    fun rulerStep(v: View, idx: Int) { play(Cue.CLICK, Scale.rate(idx)); buzz(v, HapticFeedbackConstants.CLOCK_TICK) }
 
     /** The weight moved to [level] (0 thin .. 4 bold). */
     fun weightStep(v: View, level: Int) {
-        play(Cue.FOCUS, WEIGHT_RATE[level.coerceIn(0, WEIGHT_RATE.lastIndex)])
+        play(Cue.TOCK, WEIGHT_RATE[level.coerceIn(0, WEIGHT_RATE.lastIndex)])
         buzz(v, HapticFeedbackConstants.VIRTUAL_KEY)
     }
+
+    /** A detent with no meaning of its own: the dials in settings. */
+    fun dial(v: View) { play(Cue.CLICK, 1f, .85f); buzz(v, HapticFeedbackConstants.CLOCK_TICK) }
 
     /** Lifted: the timer starts right here. */
     fun shaped(v: View) { play(Cue.CONFIRM); buzz(v, confirm) }

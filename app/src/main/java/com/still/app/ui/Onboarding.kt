@@ -70,7 +70,8 @@ fun Onboarding(vm: ThoughtViewModel) {
                     0 -> AskGoal(goalText, { goalText = it }) { step = 1 }
                     1 -> AskDuration(dayIdx, { dayIdx = it }) {
                         vm.setGoal(goalText, DAYS[dayIdx])
-                        step = 2
+                        // Changing a goal later skips the tour: you have seen it. Root moves on by itself.
+                        if (!vm.explained) step = 2
                     }
                     else -> Explain { vm.finishExplain() }
                 }

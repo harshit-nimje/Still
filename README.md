@@ -18,11 +18,19 @@ A to-do app that behaves like a quiet mind. Jetpack Compose + Kotlin, no depende
 ## Sound, touch and notifications
 Every gesture has a matching sound and haptic, defined together in `Feel.kt`.
 - **Sounds** are short generated bells and bowls (`tools/gen_sounds.py` renders them into `res/raw`, about 110 KB in all). Writing a thought is a low pluck; done is two rising glass notes; set aside is two falling ones; holding opens a bowl.
-- **The ruler** (timer minutes, and the first-run days) climbs a two-octave pentatonic scale as you slide, so it always sounds like a tune. Heavier thoughts sound lower.
+- **Dials click.** The ruler (timer minutes, and the first-run days) is a camera-dial detent: a bright "tk" with a short pitched body, climbing a two-octave pentatonic scale as you slide, so a run of clicks still sounds like a tune. The weight dots are duller "tocks", lower for heavier thoughts. The dials in settings click the same way.
 - **Timer ends** on the page: a three-note bell and two slow pulses. With the page closed: a quiet notification (task text hidden on the lock screen). The morning page opens with a slow arpeggio.
 - Sounds ride the *sonification* stream: your music keeps playing, and the phone's silent mode silences the app. Haptics follow the system's touch-feedback setting.
-- **Long-press the weekday** to switch sound off or on. A plain tap still opens the page for writing.
-- Notification permission is asked once, the first time a timer starts. Declined is fine: timers still run on the page.
+- **Settings**: swipe up on the empty space at the bottom of the page. Theme (system, light, dark), sound, haptics, nudges and their window, change goal. Tap a value, or slide across it like a dial. Long-pressing the weekday is still a shortcut for sound.
+- Notification permission is asked in context: the first time a timer starts, or when nudges are switched on or tried in settings. Declined is fine: timers still run on the page.
+
+## Nudges
+Random, direct check-ins through the day, the conscience and not the coach: "Procrastinating?", "Still haven't started “…”?", "Nothing on today's list. What is one step?" (`Nudges.kt`, pure and tested).
+- You choose how many (2 to 8 a day) and from when to when (default 09:00 to 21:00).
+- Times are one per equal slice of the window, jittered inside it, and seeded by the date: spread out but never on a rhythm, and re-arming after a reboot or a settings change gives the same day.
+- Only while something is open (or the list is empty). A day with everything done is left alone. Never while the page is open, never outside your window.
+- One alarm at a time, inexact (no special permission). The lock screen says "A quick check-in", never the line, since lines can name your tasks.
+- "try one" in settings sends one now.
 
 ## Focus mode (next update)
 Groundwork is in place, nothing is watching your phone yet.

@@ -11,8 +11,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Settings.init(application)
         Feel.init(this)
         Notifier.ensureChannels(this)
+        Notifier.scheduleCheckin(this)
         setContent { StillTheme { Root() } }
     }
 

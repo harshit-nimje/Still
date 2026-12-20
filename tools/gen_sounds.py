@@ -140,3 +140,30 @@ save("still_morning", echo(place(5.0, [
 # nudge: a low bowl that swells in; asks, never shouts (reserved for the focus-mode update)
 save("still_nudge", echo(tone(220.0, 2.4, attack=0.25, tau=0.8, partials=BOWL, detune=0.002),
                          delay=0.5, feedback=0.35, mix=0.3))
+
+
+# ---- the dial -----------------------------------------------------------------------------------
+# A detent, like a camera's mode dial or a good rotary switch. A bright 1 ms transient is the "tk"; a short
+# pitched body under it makes a run of them read as a soft phrase and not a ratchet. Both files are C5-ish and
+# get pitched at play time (SoundPool rate), so the ruler climbs the same scale as before and the weight dots
+# step down it.
+_rng = np.random.default_rng(7)
+
+
+def _lowpass(x, n):
+    return np.convolve(x, np.ones(n) / n, mode="same")
+
+
+def click(f, body=1.0, grit=0.55, tau_t=0.0007, tau_b=0.016, dur=0.12):
+    t = t_axis(dur)
+    nz = _lowpass(np.diff(_rng.standard_normal(len(t)), prepend=0), 2)        # bright, not hissy
+    transient = nz * np.exp(-t / tau_t) * (1 - np.exp(-t / 0.00012))          # tiny ramp: never a pop
+    tonal = np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t / (tau_b * 0.5))
+    tonal *= np.exp(-t / tau_b) * (1 - np.exp(-t / 0.0005))
+    return grit * transient / (np.abs(transient).max() + 1e-9) + 0.6 * body * tonal
+
+
+# ruler detent: crisp
+save("still_click", click(523.25))
+# weight dot: duller and a little longer, a "tock"
+save("still_tock", click(392.0, body=1.2, grit=0.35, tau_t=0.0011, tau_b=0.024, dur=0.14))

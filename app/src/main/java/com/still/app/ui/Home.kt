@@ -11,6 +11,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -114,6 +117,7 @@ private val HINTS = listOf(
     "Tap a task to bring it forward.",
     "Tap the first task again to edit it.",
     "Tap empty space to write.",
+    "Swipe up from the bottom for settings.",
     "Don't overwork yourself. Fewer, finished.",
     "One step is enough.",
 )
@@ -129,7 +133,7 @@ private val placeSpec = spring<IntOffset>(dampingRatio = 1f, stiffness = 120f)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
+fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}) {
     val p = LocalPalette.current
     val all by vm.thoughts.collectAsStateWithLifecycle()
     val now = all.filter { !it.later }
@@ -153,6 +157,9 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
     var shapingId by remember { mutableStateOf<Long?>(null) }
     val focus = remember { FocusRequester() }
     val imeVisible = WindowInsets.isImeVisible
+    val curSettings by rememberUpdatedState(onSettings)
+    // Settings open only from calm: not while shaping a task, not while the keyboard is up.
+    val canOpenSettings by rememberUpdatedState(shapingId == null && !imeVisible)
 
     LaunchedEffect(later.isEmpty()) { if (later.isEmpty()) laterOpen = false }
 
@@ -231,6 +238,30 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
             }
             .systemBarsPadding()
             .imePadding()
+            // Swipe up on the empty space at the bottom to open settings. It watches without consuming, so nothing
+            // else on the page loses a gesture to it, and the list never scrolls, so nothing competes.
+            .pointerInput(Unit) {
+                val trigger = 72.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (down.position.y < size.height * 0.55f) return@awaitEachGesture
+                    var dx = 0f
+                    var dy = 0f
+                    var fired = false
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        dx += c.position.x - c.previousPosition.x
+                        dy += c.position.y - c.previousPosition.y
+                        if (!fired && -dy > trigger && abs(dx) < -dy * 0.5f && canOpenSettings) {
+                            fired = true
+                            Feel.holdStart(view)
+                            curSettings()
+                        }
+                        if (!c.pressed) break
+                    }
+                }
+            }
             // Empty space is a tap target: touch the page and you can write.
             .clickable(remember { MutableInteractionSource() }, null) { focusDraft() }
     ) {

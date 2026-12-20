@@ -105,6 +105,12 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("goal", Journey.encodeGoal(g)).putLong("day", today).apply()
     }
 
+    /** Start the goal over. Logs stay; marks outside the new goal's span simply stop being drawn. */
+    fun resetGoal() {
+        goal = null
+        prefs.edit().remove("goal").apply()
+    }
+
     fun finishExplain() {
         explained = true
         prefs.edit().putBoolean("explained", true).apply()

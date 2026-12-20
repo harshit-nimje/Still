@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Asked for once, in context: the first time a timer starts. Without it, timers still work on the page. -->
+    <!-- Asked for in context: the first time a timer starts, or when nudges are switched on or tried in settings.
+         Without it, timers still work on the page. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- So the bell rings when it should. 31-32: user-grantable (on by default); 33+: granted to timer apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -27,6 +28,7 @@
         </activity>
 
         <receiver android:name=".TimerReceiver" android:exported="false" />
+        <receiver android:name=".CheckinReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
