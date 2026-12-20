@@ -127,6 +127,18 @@ Swipe left on the empty space at the bottom (swipe right on empty space, or Back
   app, then the pause screen returns. "leave" backs out of the app and goes home. Phone, settings and the
   installer are never covered.
 
+**Light enough to leave on.** The accessibility service does nothing until an app opens, and then very little:
+
+- It subscribes to one event, a window changing, and never reads the screen. No polling, no timers, no wake locks,
+  no foreground service. With nothing to cover it sleeps until the next app opens.
+- For any app you have not flagged, which is nearly all of them, it stops at one set lookup: it does not read your
+  list, parse anything or schedule a recheck. For a flagged app your saved list is parsed only if it has changed
+  since the last look.
+- Whether a package is a keyboard is asked of Android once, not on every window.
+- The sounds are loaded only while the page or a pause screen is up. With the page closed and only the service
+  alive, nothing of Still's sound or screens is held in memory. The pause screen itself exists only while it is
+  showing.
+
 It needs four switches, all on the insights page, each opening the right system screen:
 
 | Switch | Why |

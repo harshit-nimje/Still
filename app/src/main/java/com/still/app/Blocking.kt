@@ -55,6 +55,14 @@ object Blocking {
     fun neverBlock(pkg: String, own: String): Boolean =
         pkg == own || pkg in NEVER || NEVER_PREFIX.any { pkg.startsWith(it) }
 
+    /**
+     * Whether [pkg] could ever be covered: flagged distracting, and not one of the ways out. This is the first
+     * thing [cover] asks, pulled out so the accessibility service can stop there: for every other app, which is
+     * nearly all of them, there is nothing to read, decode or schedule.
+     */
+    fun coverable(pkg: String, own: String, distracting: Set<String>): Boolean =
+        pkg in distracting && !neverBlock(pkg, own)
+
     fun flagOf(pkg: String, distracting: Set<String>, useful: Set<String>): Flag = when {
         pkg in distracting -> Flag.DISTRACTING
         pkg in useful -> Flag.USEFUL
@@ -71,7 +79,7 @@ object Blocking {
         session: FocusSession?,
         grants: Map<String, Long>,
     ): Cover? {
-        if (pkg !in distracting || neverBlock(pkg, own)) return null
+        if (!coverable(pkg, own, distracting)) return null
         if ((grants[pkg] ?: 0L) > now) return null
         session?.takeIf { it.active(now) }?.let { return Cover(Why.FOCUS, it.text, it.endsAt) }
         if (now < manualUntil) return Cover(Why.MANUAL, null, manualUntil)

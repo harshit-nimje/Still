@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -40,11 +41,19 @@ class BlockerService : AccessibilityService() {
     private var shownFor: String? = null
     private val random = Random()
 
+    // Whether a package is a keyboard, remembered. Asking Android for the list of keyboards copies every one of
+    // them across a process boundary, and an app that opens a dozen windows would ask a dozen times. A package
+    // seen for the first time is always asked about (so a keyboard you have just switched on is caught at once);
+    // the answers are forgotten every half hour in case an app you already knew became one.
+    private val keyboards = HashMap<String, Boolean>()
+    private var keyboardsAt = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Settings.init(application)
         Blocker.init(application)
-        Feel.init(this)
+        // The two switches only. The sounds are loaded when the pause screen comes up and freed after it.
+        Feel.init(this, warm = false)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -53,8 +62,10 @@ class BlockerService : AccessibilityService() {
         when {
             // The overlay is a window of ours too; only Still's own screen means "you are in Still".
             pkg == packageName -> if (event.className?.toString() != MainActivity::class.java.name) return
-            // Notification shade, volume, keyboard: these draw over an app without leaving it.
-            pkg in TRANSIENT || isKeyboard(pkg) -> return
+            // Notification shade, volume, keyboard: these draw over an app without leaving it. An app already
+            // in front was let through before, so it is not asked about again.
+            pkg in TRANSIENT -> return
+            pkg != current && isKeyboard(pkg) -> return
         }
         current = pkg
         evaluate()
@@ -63,20 +74,37 @@ class BlockerService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        hide()
-        handler.removeCallbacks(recheck)
+        teardown()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        hide()
-        handler.removeCallbacks(recheck)
+        teardown()
         super.onDestroy()
     }
 
-    private fun isKeyboard(pkg: String): Boolean = runCatching {
-        getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == pkg }
-    }.getOrDefault(false)
+    /** Nothing of this service is left running or held: no cover, no timer, no remembered answers, no sounds. */
+    private fun teardown() {
+        hide()
+        handler.removeCallbacksAndMessages(null)
+        keyboards.clear()
+        current = null
+    }
+
+    private fun isKeyboard(pkg: String): Boolean {
+        val t = SystemClock.elapsedRealtime()
+        if (t - keyboardsAt > KEYBOARD_MEMORY_MS) {
+            keyboards.clear()
+            keyboardsAt = t
+        }
+        keyboards[pkg]?.let { return it }
+        // A failed lookup is not remembered: the next event asks again.
+        val yes = runCatching {
+            getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == pkg }
+        }.getOrNull() ?: return false
+        keyboards[pkg] = yes
+        return yes
+    }
 
     private fun evaluate() {
         handler.removeCallbacks(recheck)
@@ -91,8 +119,9 @@ class BlockerService : AccessibilityService() {
 
     private fun show(pkg: String, cover: Cover) {
         if (shownFor == pkg && window != null) return
-        hide()
-        if (!android.provider.Settings.canDrawOverlays(this)) return
+        val canDraw = android.provider.Settings.canDrawOverlays(this)
+        hide(freeSounds = !canDraw) // another cover follows at once: keep the sounds for it
+        if (!canDraw) return
         val name = label(pkg)
         val note = when (cover.why) {
             Why.FOCUS -> cover.task?.let { "You set this time aside for \"$it\"." }
@@ -116,18 +145,32 @@ class BlockerService : AccessibilityService() {
                 }
             },
         )
+        // Sounds are loaded only for as long as the pause screen is up (its hold clicks and the "yes" at the end).
+        Feel.coverUp = true
+        Feel.warm()
         if (runCatching { w.show() }.isSuccess) {
             window = w
             shownFor = pkg
         } else {
             runCatching { w.remove() }
+            Feel.coverUp = false
+            Feel.trimSoon()
         }
     }
 
-    private fun hide() {
+    /**
+     * Takes the cover down. Does nothing, and costs nothing, when there is none. [freeSounds] is false only when
+     * another cover is about to go up.
+     */
+    private fun hide(freeSounds: Boolean = true) {
+        val had = window != null
         window?.let { runCatching { it.remove() } }
         window = null
         shownFor = null
+        if (had && freeSounds) {
+            Feel.coverUp = false
+            Feel.trimSoon()
+        }
     }
 
     private fun label(pkg: String): String = runCatching {
@@ -137,6 +180,7 @@ class BlockerService : AccessibilityService() {
 
     private companion object {
         val TRANSIENT = setOf("com.android.systemui")
+        const val KEYBOARD_MEMORY_MS = 30 * 60_000L
     }
 }
 
