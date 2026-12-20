@@ -66,6 +66,7 @@ the one in the release notes if you want to be sure of what you installed.
 | Tap empty space | Write. Enter commits. |
 | Swipe up from the bottom | Settings. |
 | Swipe left on the empty space at the bottom | Insights: screen time, top apps, blocking. |
+| Swipe right on the empty space at the bottom | Habits: things to build, things to quit, one streak each. |
 | Long-press the weekday | Sound off or on. A plain tap still opens the page. |
 
 ## The day
@@ -138,6 +139,23 @@ It needs four switches, all on the insights page, each opening the right system 
 If you installed the APK by hand, Android 13+ may grey out Accessibility: open App info, the ⋮ menu, then
 *Allow restricted settings*.
 
+## Habits
+
+Swipe right on the empty space at the bottom, or tap "habits" in the corner (swipe left on empty space, or Back,
+to return). Up to ten, and each is one of two kinds, chosen when you write it:
+
+- **Build**: something to do every day. Swipe it **right** when it is done; the streak counts days in a row. Today
+  is not over until it ends, so the streak waits, dimmed, on yesterday's count and only falls to zero after a
+  whole missed day.
+- **Quit**: something to stay away from. It grows by itself every day since you made it; swipe it **left** the day
+  you slip. That day reads "slipped", and the next one is day one again.
+
+Tap a marked habit to take today's mark back. Hold one to delete it. **A habit's kind can never be changed**:
+to switch, delete it and start a new one (its streak goes with it). Each habit shows its last seven days, a
+quiet word at the milestones (a week, a month, a year), and its best run once it has been beaten. Habits are kept
+apart from today's list, so the midnight wipe never touches them. Days are stored as calendar days, not
+timestamps, so a streak can't be bent by the time of day or a change of time zone (`Habits.kt`, pure and tested).
+
 ## Settings
 
 Swipe up on the empty space at the bottom of the page. Theme (system, light, dark), sound, haptics, nudges and
@@ -181,7 +199,7 @@ gradle :app:testDebugUnitTest
 ```
 
 They cover the parts that would hurt if they broke: the JSON codec for the list (`Thoughts.encode`/`decode`),
-timers, the goal journey, the scale the dials climb, the nudge schedule and wording, and the blocking rules
+timers, habit streaks and their codec, the goal journey, the scale the dials climb, the nudge schedule and wording, and the blocking rules
 (when an app is covered, how the 30-second hold earns 10 minutes) and the screen-time maths.
 
 ## Store assets

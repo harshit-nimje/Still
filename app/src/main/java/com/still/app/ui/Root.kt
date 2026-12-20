@@ -23,7 +23,7 @@ import com.still.app.ThoughtViewModel
 
 /**
  * first run -> onboarding (black), a new day with something left over -> the morning page, otherwise today.
- * Settings slide up over today; insights come in from the right. The date is checked on every resume, so
+ * Settings slide up over today; insights come in from the right, habits from the left. The date is checked on every resume, so
  * leaving the app open past midnight still wipes the list.
  */
 @Composable
@@ -43,6 +43,7 @@ fun Root(vm: ThoughtViewModel = viewModel()) {
 
     var settings by rememberSaveable { mutableStateOf(false) }
     var insights by rememberSaveable { mutableStateOf(false) }
+    var habits by rememberSaveable { mutableStateOf(false) }
     // Keeps the morning page alive while it fades out, after the ViewModel has already let go of it.
     val held = remember { arrayOfNulls<DayLog>(1) }
     vm.welcome?.let { held[0] = it }
@@ -52,7 +53,12 @@ fun Root(vm: ThoughtViewModel = viewModel()) {
             when (s) {
                 0 -> Onboarding(vm)
                 1 -> held[0]?.let { w -> Welcome(w) { carry -> vm.greet(carry) } }
-                else -> HomeScreen(vm, onSettings = { settings = true }, onInsights = { insights = true })
+                else -> HomeScreen(
+                    vm,
+                    onSettings = { settings = true },
+                    onInsights = { insights = true },
+                    onHabits = { habits = true },
+                )
             }
         }
         AnimatedVisibility(
@@ -68,6 +74,13 @@ fun Root(vm: ThoughtViewModel = viewModel()) {
             exit = slideOutHorizontally(tween(450, easing = Soft)) { it } + fadeOut(tween(300)),
         ) {
             InsightsPage { insights = false }
+        }
+        AnimatedVisibility(
+            visible = habits && stage == 2,
+            enter = slideInHorizontally(tween(600, easing = Soft)) { -it } + fadeIn(tween(400)),
+            exit = slideOutHorizontally(tween(450, easing = Soft)) { -it } + fadeOut(tween(300)),
+        ) {
+            HabitsPage { habits = false }
         }
     }
 }

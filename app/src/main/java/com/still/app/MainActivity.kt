@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Settings.init(application)
         Blocker.init(application)
+        HabitBook.init(application)
         Feel.init(this)
         Notifier.ensureChannels(this)
         Notifier.scheduleCheckin(this)
