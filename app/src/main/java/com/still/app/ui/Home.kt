@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.still.app.DayLog
+import com.still.app.Goal
+import com.still.app.Journey
 import com.still.app.Thought
 import com.still.app.clock
 import com.still.app.ThoughtViewModel
@@ -96,6 +100,21 @@ private const val DEFAULT_STEP = 5                                       // 25 m
 private val LEVEL_WEIGHTS = intArrayOf(250, 330, 420, 560, 720)
 
 private val settle = tween<Float>(800, easing = Soft)
+
+// ---- hints: shuffled slowly at the bottom of the page, one small doable thing at a time -------
+
+private val HINTS = listOf(
+    "Swipe right when it's done.",
+    "Swipe left to set it aside for later.",
+    "Hold a task, then slide sideways: start a timer.",
+    "Hold a task, then slide up or down: how much it matters today.",
+    "Tap a task to bring it forward.",
+    "Tap the first task again to edit it.",
+    "Tap empty space to write.",
+    "Don't overwork yourself. Fewer, finished.",
+    "One step is enough.",
+)
+private val FIRST_HINTS = listOf("Write one step for today. Tap anywhere.", "One step is enough.")
 
 /** Slow, no-bounce movement when thoughts change places. */
 private val placeSpec = spring<IntOffset>(dampingRatio = 1f, stiffness = 120f)
@@ -140,8 +159,18 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
     // While you shape one thought, the rest of the page steps back.
     val others by animateFloatAsState(if (shapingId != null) 0.14f else 1f, tween(450, easing = Soft), label = "others")
 
-    // The page thins out as your mind clears.
-    val load by animateFloatAsState(min(now.size, 7) / 7f, tween(2400, easing = Soft), label = "load")
+    // The page warms as the day fills. Every task adds heat, bolder ones add more; finishing cools it.
+    val heat by animateFloatAsState(Journey.heat(now.map { it.level }), tween(2400, easing = Soft), label = "heat")
+
+    // Hints rotate on their own, in a shuffled order.
+    val hints = remember(now.isEmpty()) { if (now.isEmpty()) FIRST_HINTS.shuffled() else HINTS.shuffled() }
+    var hintAt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(9000)
+            hintAt++
+        }
+    }
 
     // Releasing a thought makes the page bloom, once, slowly.
     val bloom = remember { Animatable(0f) }
@@ -172,12 +201,12 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
         Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(lerp(p.paper, p.dense, load))
-                val a = orbBase + breathe * 0.035f + bloom.value * 0.14f
+                drawRect(lerp(p.paper, p.warm, heat * 0.9f))
+                val a = orbBase + heat * 0.07f + breathe * 0.035f + bloom.value * 0.14f
                 val r = size.width * (0.85f + breathe * 0.08f + bloom.value * 0.22f)
                 drawRect(
                     Brush.radialGradient(
-                        listOf(p.accent.copy(alpha = a.coerceIn(0f, 1f)), Color.Transparent),
+                        listOf(lerp(p.accent, p.ember, heat).copy(alpha = a.coerceIn(0f, 1f)), Color.Transparent),
                         center = Offset(size.width * 0.5f, size.height * 0.30f),
                         radius = r,
                     )
@@ -220,14 +249,26 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
                             .graphicsLayer { alpha = others },
                         contentAlignment = Alignment.BottomStart,
                     ) {
-                        Text(
-                            LocalDate.now().dayOfWeek.getDisplayName(DateStyle.FULL, Locale.getDefault()),
-                            color = p.ink.copy(alpha = .32f),
-                            fontFamily = Type.serif(300, italic = true),
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            val g = vm.goal
+                            if (g != null) {
+                                AnimatedVisibility(
+                                    visible = !imeVisible,
+                                    enter = fadeIn(tween(700)),
+                                    exit = fadeOut(tween(300)),
+                                ) {
+                                    GoalLine(g, vm.logs, vm.done.size, all.size)
+                                }
+                            }
+                            Text(
+                                LocalDate.now().dayOfWeek.getDisplayName(DateStyle.FULL, Locale.getDefault()),
+                                color = p.ink.copy(alpha = .32f),
+                                fontFamily = Type.serif(300, italic = true),
+                                fontStyle = FontStyle.Italic,
+                                fontSize = 16.sp,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
                     }
                 }
 
@@ -278,21 +319,25 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
                 }
 
                 item(key = "hint") {
-                    val swipeHint = "Swipe right to release, left to set aside. Tap to bring forward."
-                    val holdHint = "Hold a thought, then drag: sideways for time, up and down for weight. Tap the first one to edit."
                     AnimatedVisibility(
-                        visible = now.isNotEmpty() && !imeVisible && (!vm.learned || !vm.shaped),
+                        visible = !imeVisible && shapingId == null,
                         enter = fadeIn(tween(1800, delayMillis = 1500)),
                         exit = fadeOut(tween(900)),
                     ) {
-                        Text(
-                            if (!vm.learned) swipeHint else holdHint,
-                            color = p.ink.copy(alpha = .3f),
-                            fontFamily = Type.serif(300, italic = true),
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 15.sp,
-                            modifier = Modifier.padding(start = 34.dp, top = 36.dp, end = 12.dp),
-                        )
+                        AnimatedContent(
+                            targetState = hints[hintAt % hints.size],
+                            transitionSpec = { fadeIn(tween(1200, delayMillis = 300)) togetherWith fadeOut(tween(900)) },
+                            label = "hint",
+                        ) { h ->
+                            Text(
+                                h,
+                                color = p.ink.copy(alpha = .3f),
+                                fontFamily = Type.serif(300, italic = true),
+                                fontStyle = FontStyle.Italic,
+                                fontSize = 15.sp,
+                                modifier = Modifier.padding(start = 34.dp, top = 36.dp, end = 12.dp),
+                            )
+                        }
                     }
                 }
 
@@ -625,6 +670,18 @@ private fun ThoughtRow(
                 }
             }
 
+            // Work your past self put on you: marked, so it is never mistaken for today's own.
+            if (thought.carried) {
+                Text(
+                    "from past you",
+                    color = p.accent.copy(alpha = .75f),
+                    fontFamily = Type.serif(300, italic = true),
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 34.dp, top = 4.dp),
+                )
+            }
+
             // The canvas that appears while you hold.
             AnimatedVisibility(
                 visible = shaping,
@@ -879,5 +936,78 @@ private fun LaterLabel(count: Int, open: Boolean, onToggle: () -> Unit, modifier
                 .height(1.dp)
                 .background(p.ink.copy(alpha = .22f))
         )
+    }
+}
+
+
+// =========================================================================================
+// The goal line: start and end of the big goal, one mark per day. A mark grows with the share of that
+// day's tasks that got done; today's mark moves as you work.
+// =========================================================================================
+
+@Composable
+private fun GoalLine(goal: Goal, logs: List<DayLog>, done: Int, open: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val today = LocalDate.now().toEpochDay()
+    val live by animateFloatAsState(Journey.share(done, open), tween(900, easing = Soft), label = "live")
+
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(
+                goal.text,
+                color = p.ink.copy(alpha = .34f),
+                fontFamily = Type.serif(300, italic = true),
+                fontStyle = FontStyle.Italic,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(16.dp))
+            Text(
+                "${Journey.dayNumber(goal, today)}/${goal.days}",
+                color = p.ink.copy(alpha = .3f),
+                fontFamily = Type.serif(400),
+                fontSize = 12.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        Canvas(
+            Modifier
+                .padding(top = 10.dp, bottom = 14.dp)
+                .fillMaxWidth()
+                .height(24.dp)
+        ) {
+            val w = size.width
+            val y = size.height / 2f
+            drawLine(p.ink.copy(alpha = .14f), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+            val edge = 7.dp.toPx()
+            drawLine(p.ink.copy(alpha = .35f), Offset(0f, y - edge), Offset(0f, y + edge), strokeWidth = 1.5.dp.toPx())
+            drawLine(p.ink.copy(alpha = .35f), Offset(w, y - edge), Offset(w, y + edge), strokeWidth = 1.5.dp.toPx())
+
+            for (log in logs) {
+                if (log.day < goal.startDay || log.day >= goal.startDay + goal.days || log.day == today) continue
+                val x = Journey.slot(goal, log.day) * w
+                val r = Journey.share(log.done.size, log.missed.size)
+                if (r <= 0f) {
+                    drawCircle(p.ink.copy(alpha = .25f), 1.5.dp.toPx(), Offset(x, y))
+                } else {
+                    val h = (3f + 14f * r).dp.toPx()
+                    drawLine(
+                        p.accent.copy(alpha = 0.3f + 0.5f * r),
+                        Offset(x, y - h / 2f), Offset(x, y + h / 2f),
+                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            val tx = Journey.slot(goal, today) * w
+            val th = (5f + 13f * live).dp.toPx()
+            drawLine(
+                p.accent,
+                Offset(tx, y - th / 2f), Offset(tx, y + th / 2f),
+                strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round,
+            )
+        }
     }
 }

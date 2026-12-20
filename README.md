@@ -8,6 +8,13 @@ A to-do app that behaves like a quiet mind. Jetpack Compose + Kotlin, no depende
 - **Hold, then drag without lifting**: sideways sets minutes (leftmost = no timer), up and down sets weight (thin to bold). Every step clicks. Lift to start the timer right there.
 - Write anywhere: tap empty space and type. Enter commits.
 
+## Days
+- **First run** (black, nothing around): "What is your goal?" Type it. "How long until achieved?" Slide a finger anywhere: the timer's ruler rises, 2 to 90 days. Lift, tap "set". One quiet screen explains the app.
+- **The page is one day.** At midnight the list is wiped. The next open shows what you finished, what was left, and lets you tap leftovers back in. Brought-back tasks wear "from past you".
+- **Goal line** above the weekday: start line, end line, one mark per day. A mark grows with the share of that day's tasks done; today's moves live.
+- **Heat**: the more on today's list (bolder counts more), the warmer the page and its glow. Finishing cools it.
+- **Hints** at the bottom shuffle every few seconds.
+
 ## Look
 - Fraunces (variable, "soft" axis on, "wonk" off). Weight is the thought's temperature.
 - Thoughts fade by distance from your attention. A hairline under each one keeps the order; when a timer runs, an accent line drains along it.
@@ -36,4 +43,4 @@ Every push to `main` runs the workflow: unit tests, the release APK, and a GitHu
 
 The list lives in `SharedPreferences("still")` as one JSON array of `Thought`s. `Thoughts.encode` and
 `Thoughts.decode` are the only two functions that touch it, and `ThoughtsTest` is what stops them
-drifting apart.
+drifting apart. Goal, day logs and the day rollover logic are in `Journey.kt`, covered by `JourneyTest`.

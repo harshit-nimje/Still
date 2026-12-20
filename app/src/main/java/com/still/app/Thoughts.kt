@@ -19,7 +19,7 @@ object Thoughts {
             arr.put(
                 JSONObject()
                     .put("id", it.id).put("text", it.text).put("later", it.later)
-                    .put("level", it.level).put("minutes", it.minutes).put("startedAt", it.startedAt)
+                    .put("level", it.level).put("minutes", it.minutes).put("startedAt", it.startedAt).put("carried", it.carried)
             )
         }
         return arr.toString()
@@ -46,6 +46,7 @@ object Thoughts {
                             level = o.optInt("level", 2).coerceIn(0, 4),
                             minutes = o.optInt("minutes", 0).coerceAtLeast(0),
                             startedAt = o.optLong("startedAt", 0L).coerceAtLeast(0L),
+                            carried = o.optBoolean("carried", false),
                         )
                     )
                 }

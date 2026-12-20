@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 /** One thing on your mind. List order is attention order: first is what you're holding right now. */
 data class Thought(
@@ -26,6 +27,8 @@ data class Thought(
     val minutes: Int = 0,
     /** Epoch millis when the timer started; 0 when there isn't one. */
     val startedAt: Long = 0L,
+    /** Left over from a past day and brought back on purpose. */
+    val carried: Boolean = false,
 )
 
 class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
@@ -49,6 +52,84 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
     /** The thought you just wrote, so it can stay put instead of fading in. */
     var freshId by mutableStateOf<Long?>(null)
         private set
+
+    // ---- the long view ------------------------------------------------------------------------
+
+    /** The main goal. Null until the first-run questions are answered. */
+    var goal by mutableStateOf(Journey.decodeGoal(prefs.getString("goal", null)))
+        private set
+
+    /** The "this app focuses on today" screen has been seen. */
+    var explained by mutableStateOf(prefs.getBoolean("explained", false))
+        private set
+
+    /** Finished days, oldest first. Each one is a mark on the goal line. */
+    var logs by mutableStateOf(Journey.decodeLogs(prefs.getString("logs", null)))
+        private set
+
+    /** What today's list was cleared of, waiting for the morning screen. Null when there's nothing to show. */
+    var welcome by mutableStateOf(Journey.decodeLogs(prefs.getString("welcome", null)).firstOrNull())
+        private set
+
+    /** What you finished today. Wiped with the list at midnight, after it is logged. */
+    var done by mutableStateOf(Journey.decodeStrings(prefs.getString("done", null)))
+        private set
+
+    /** The epoch day the current list belongs to; 0 before the goal is set. */
+    private var dayStamp = prefs.getLong("day", 0L)
+
+    init { checkDay() }
+
+    fun setGoal(text: String, days: Int) {
+        val today = LocalDate.now().toEpochDay()
+        val g = Goal(text.trim(), today, days.coerceAtLeast(1))
+        goal = g
+        dayStamp = today
+        prefs.edit().putString("goal", Journey.encodeGoal(g)).putLong("day", today).apply()
+    }
+
+    fun finishExplain() {
+        explained = true
+        prefs.edit().putBoolean("explained", true).apply()
+    }
+
+    /**
+     * Called on start and every resume. When the date has moved on, yesterday is logged, the list is wiped,
+     * and the morning screen is queued. Idempotent: calling it twice in one day does nothing.
+     */
+    fun checkDay() {
+        if (goal == null) return
+        val today = LocalDate.now().toEpochDay()
+        if (dayStamp == today) return
+        if (dayStamp in 1 until today) {
+            val log = DayLog(dayStamp, done, _thoughts.value.map { it.text })
+            if (log.done.isNotEmpty() || log.missed.isNotEmpty()) {
+                logs = (logs.filterNot { it.day == log.day } + log).takeLast(400)
+                welcome = log
+            }
+            _thoughts.value = emptyList()
+            done = emptyList()
+        }
+        dayStamp = today
+        prefs.edit()
+            .putLong("day", today)
+            .putString("thoughts", Thoughts.encode(_thoughts.value))
+            .putString("done", Journey.encodeStrings(done))
+            .putString("logs", Journey.encodeLogs(logs))
+            .putString("welcome", Journey.encodeLogs(listOfNotNull(welcome)))
+            .apply()
+    }
+
+    /** Close the morning screen, bringing back the chosen leftovers as tasks marked as carried. */
+    fun greet(carry: List<String>) {
+        var id = _thoughts.value.maxOfOrNull { it.id } ?: 0L
+        val back = carry.map { Thought(++id, it, carried = true) }
+        welcome = null
+        prefs.edit().putString("welcome", Journey.encodeLogs(emptyList())).apply()
+        if (back.isNotEmpty()) change { it + back }
+    }
+
+    // ---- today's list -------------------------------------------------------------------------
 
     fun add(text: String) {
         val id = (_thoughts.value.maxOfOrNull { it.id } ?: 0L) + 1
@@ -95,8 +176,14 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
         listOf(t) + list.filterNot { it.id == id }
     }
 
+    /** Done. Counted for today, and for the goal line. */
     fun release(id: Long) {
+        val t = _thoughts.value.firstOrNull { it.id == id }
         change { list -> list.filterNot { it.id == id } }
+        if (t != null) {
+            done = done + t.text
+            prefs.edit().putString("done", Journey.encodeStrings(done)).apply()
+        }
         released++
         learn()
     }
