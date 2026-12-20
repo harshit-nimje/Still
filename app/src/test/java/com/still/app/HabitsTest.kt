@@ -46,7 +46,10 @@ class HabitsTest {
     }
 
     @Test fun quitStreakRestartsTheDayAfterASlip() {
-        assertEquals(2, Habits.streak(quit(today - 9, today - 3), today))
+        // The slip was three days ago, so the days held are the two between it and today, plus today: three.
+        // [streak] counts every day since the last slip with today included, the same rule the two tests above
+        // pin down, and the day of the slip itself is the day that does not count.
+        assertEquals(3, Habits.streak(quit(today - 9, today - 3), today))
     }
 
     @Test fun aSlipTodayIsZeroNowAndDayOneTomorrow() {
