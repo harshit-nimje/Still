@@ -133,32 +133,6 @@ fun HabitsPage(onClose: () -> Unit) {
                     )
                 )
             }
-            // Swipe left on empty space to go back to today. It watches after the rows have had their say (Final
-            // pass): a row that took the swipe, or a scroll, marks the move consumed and this stays quiet. Only a
-            // consumed *move* counts, because the clickable below consumes every touch-down.
-            .pointerInput(Unit) {
-                val trigger = 72.dp.toPx()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    var dx = 0f
-                    var dy = 0f
-                    var taken = false
-                    var fired = false
-                    while (true) {
-                        val ev = awaitPointerEvent(PointerEventPass.Final)
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (c.isConsumed && c.position != c.previousPosition) taken = true
-                        dx += c.position.x - c.previousPosition.x
-                        dy += c.position.y - c.previousPosition.y
-                        if (!fired && !taken && -dx > trigger && abs(dy) < -dx * 0.5f) {
-                            fired = true
-                            Feel.holdStart(view)
-                            curClose()
-                        }
-                        if (!c.pressed) break
-                    }
-                }
-            }
             // Swallow touches so today underneath never hears them.
             .clickable(remember { MutableInteractionSource() }, null) { }
     ) {
@@ -181,7 +155,7 @@ fun HabitsPage(onClose: () -> Unit) {
             )
 
             if (habits.isEmpty()) {
-                Quiet("Build something small. Or quit something heavy.", top = 14)
+                Quiet("build, or quit.", top = 14)
             } else {
                 // How many are in the good today: builds done, quits not slipped.
                 val held = habits.count { Habits.heldToday(it, today) }
@@ -228,24 +202,14 @@ fun HabitsPage(onClose: () -> Unit) {
                 }
             }
             if (habits.isNotEmpty()) {
-                Quiet("Swipe right when a build is done. Left when a quit slips. Tap to undo. Hold to delete.", top = 18)
+                Quiet("swipe to mark. hold to delete.", top = 18)
             }
 
             SectionLabel("new")
             NewHabit(habits.size) { name, kind -> HabitBook.add(name, kind, today) }
 
-            Spacer(Modifier.height(36.dp))
-            Text(
-                "today",
-                color = p.accent,
-                fontFamily = Type.serif(300, italic = true),
-                fontStyle = FontStyle.Italic,
-                fontSize = 22.sp,
-                modifier = Modifier
-                    .clickable(remember { MutableInteractionSource() }, null) { onClose() }
-                    .padding(vertical = 10.dp),
-            )
-            Spacer(Modifier.height(48.dp))
+            // Room for the dock, which is the only way back to today now.
+            Spacer(Modifier.height(96.dp))
         }
     }
 }
@@ -433,7 +397,7 @@ private fun HabitRow(
                     Spacer(Modifier.width(28.dp))
                     Word("keep", p.ink.copy(alpha = .45f)) { asking = false }
                 }
-                Quiet("Its streak goes with it. A habit's kind can't change; to switch, start a new one.", top = 2)
+                Quiet("the streak goes with it.", top = 2)
             }
         }
     }
@@ -504,7 +468,7 @@ private fun NewHabit(count: Int, onAdd: (String, HabitKind) -> Unit) {
     }
 
     when {
-        count >= Habits.MAX -> Quiet("Ten is enough. Delete one to make room.", top = 8)
+        count >= Habits.MAX -> Quiet("ten is enough.", top = 8)
         !open -> Column(
             Modifier
                 .fillMaxWidth()
@@ -566,7 +530,7 @@ private fun NewHabit(count: Int, onAdd: (String, HabitKind) -> Unit) {
                 Kind("build", "do it, every day", ready, p.accent, Modifier.weight(1f)) { commit(HabitKind.BUILD) }
                 Kind("quit", "stay away from it", ready, p.ember, Modifier.weight(1f)) { commit(HabitKind.QUIT) }
             }
-            Quiet("Choosing is final. A habit's kind can't be changed; to switch, delete it and start again.", top = 14)
+            Quiet("kind is final.", top = 14)
         }
     }
 }

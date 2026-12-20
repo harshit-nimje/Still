@@ -167,31 +167,6 @@ fun InsightsPage(onClose: () -> Unit) {
                     )
                 )
             }
-            // Swipe right on empty space to go back to today. It watches after the rows have had their say
-            // (Final pass): a row that took the swipe, or a scroll, marks it consumed and this stays quiet.
-            .pointerInput(Unit) {
-                val trigger = 72.dp.toPx()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    var dx = 0f
-                    var dy = 0f
-                    var taken = false
-                    var fired = false
-                    while (true) {
-                        val ev = awaitPointerEvent(PointerEventPass.Final)
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (c.isConsumed) taken = true
-                        dx += c.position.x - c.previousPosition.x
-                        dy += c.position.y - c.previousPosition.y
-                        if (!fired && !taken && dx > trigger && abs(dy) < dx * 0.5f) {
-                            fired = true
-                            Feel.holdStart(view)
-                            curClose()
-                        }
-                        if (!c.pressed) break
-                    }
-                }
-            }
             // Swallow touches so today underneath never hears them.
             .clickable(remember { MutableInteractionSource() }, null) { }
     ) {
@@ -276,18 +251,8 @@ fun InsightsPage(onClose: () -> Unit) {
                 onTap = { Access.openAdmin(ctx) },
             )
 
-            Spacer(Modifier.height(36.dp))
-            Text(
-                "today",
-                color = p.accent,
-                fontFamily = Type.serif(300, italic = true),
-                fontStyle = FontStyle.Italic,
-                fontSize = 22.sp,
-                modifier = Modifier
-                    .clickable(remember { MutableInteractionSource() }, null) { onClose() }
-                    .padding(vertical = 10.dp),
-            )
-            Spacer(Modifier.height(48.dp))
+            // Room for the dock, which is the only way back to today now.
+            Spacer(Modifier.height(96.dp))
         }
     }
 }

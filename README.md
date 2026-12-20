@@ -32,7 +32,7 @@ the updates for you.
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
-adb install -r Still-1.7.0.apk
+adb install -r Still-1.7.1.apk
 ```
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over
@@ -64,9 +64,8 @@ the one in the release notes if you want to be sure of what you installed.
 | Swipe left | Set it aside, into "later". |
 | Hold, then drag without lifting | Sideways sets minutes, up and down sets weight. Every step clicks. Lift to start the timer right there. |
 | Tap empty space | Write. Enter commits. |
-| Swipe up from the bottom | Settings. |
-| Swipe left on the empty space at the bottom | Insights: screen time, top apps, blocking. |
-| Swipe right on the empty space at the bottom | Habits: things to build, things to quit, one streak each. |
+| Tap a glyph in the dock | Today, habits, insights. The page you are on is the only one in colour. |
+| Swipe up on the dock (or on empty space) | Settings. |
 | Long-press the weekday | Sound off or on. A plain tap still opens the page. |
 
 ## The day
@@ -112,7 +111,7 @@ started “…”?", "Nothing on today's list. What is one step?" (`Nudges.kt`, 
 
 ## Insights and blocking
 
-Swipe left on the empty space at the bottom (swipe right on empty space, or Back, to return).
+Tap the middle glyph in the dock (Back also returns to today).
 
 - **Screen time**: today's total and the last seven days, then your top apps. Swipe an app **right** if it helps
   you (useful) or **left** if it steals your time (distracting). A *useful* label comes off with a tap; a
@@ -158,8 +157,7 @@ If you installed the APK by hand, Android 13+ may grey out Accessibility: open A
 
 ## Habits
 
-Swipe right on the empty space at the bottom, or tap "habits" in the corner (swipe left on empty space, or Back,
-to return). Up to ten, and each is one of two kinds, chosen when you write it:
+Tap the first glyph in the dock (Back also returns to today).
 
 - **Build**: something to do every day. Swipe it **right** when it is done; the streak counts days in a row. Today
   is not over until it ends, so the streak waits, dimmed, on yesterday's count and only falls to zero after a
@@ -173,9 +171,19 @@ quiet word at the milestones (a week, a month, a year), and its best run once it
 apart from today's list, so the midnight wipe never touches them. Days are stored as calendar days, not
 timestamps, so a streak can't be bent by the time of day or a change of time zone (`Habits.kt`, pure and tested).
 
+## The dock
+
+Three glyphs, bottom right, always there and never in the way: habits, insights, today — today last, on the edge,
+because everything else is a step away from it. No labels, no bar, no background; the page you are on is the only
+one drawn in colour. Swipe up on the dock for settings.
+
+It replaced a set of swipes, for two reasons: a page you cannot find is a page that does not exist, and closing a
+page under a moving finger dropped the release onto the page underneath, which read it as a tap on empty space and
+opened the keyboard.
+
 ## Settings
 
-Swipe up on the empty space at the bottom of the page. Theme (system, light, dark), sound, haptics, nudges and
+Swipe up on the dock, or on the empty space at the bottom of the page. Theme (system, light, dark), sound, haptics, nudges and
 their window, change goal. Tap a value, or slide across it like a dial.
 
 Notification permission is asked in context: the first time a timer starts, or when nudges are switched on or
