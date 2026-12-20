@@ -32,7 +32,7 @@ the updates for you.
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
-adb install -r Still-1.6.1.apk
+adb install -r Still-1.6.2.apk
 ```
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over
@@ -114,14 +114,17 @@ started “…”?", "Nothing on today's list. What is one step?" (`Nudges.kt`, 
 Swipe left on the empty space at the bottom (swipe right on empty space, or Back, to return).
 
 - **Screen time**: today's total and the last seven days, then your top apps. Swipe an app **right** if it helps
-  you (useful) or **left** if it steals your time (distracting). Tap a flagged app to clear it.
+  you (useful) or **left** if it steals your time (distracting). A *useful* label comes off with a tap; a
+  *distracting* one needs a **ten-second hold**, because taking that off is the one thing here that makes an app
+  easier to open.
 - **Block now**: hold the line, then slide sideways for how long (15 minutes to 8 hours), the same gesture as a
   task's timer. A block can be made longer but never shorter.
 - **Automatic**: distracting apps are also covered for as long as any task timer is running.
 - **The pause screen**: opening a covered app puts a quiet one-liner over it ("Take a few deep breaths to check if
   you need to use Instagram."). The only way in is to press and hold anywhere on it for 30 seconds in one go;
-  lifting your finger starts the count again. That earns 10 minutes in that app, then the pause screen returns.
-  "leave" goes home. Phone, settings and the installer are never covered.
+  lifting your finger starts the count again, and letting go early earns nothing. That earns 10 minutes in that
+  app, then the pause screen returns. "leave" backs out of the app and goes home. Phone, settings and the
+  installer are never covered.
 
 It needs four switches, all on the insights page, each opening the right system screen:
 

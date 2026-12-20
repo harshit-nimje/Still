@@ -25,6 +25,13 @@ object Blocking {
     /** How long the way in lasts before the overlay comes back. */
     const val GRANT_MS = 10 * 60_000L
 
+    /**
+     * How long a finger has to stay on a distracting app's row before the flag comes off. Taking a flag off is
+     * the one action here that makes the app easier to open, so it costs the same as everything else that does:
+     * a deliberate, uninterrupted hold, not a tap you can land by accident.
+     */
+    const val UNFLAG_MS = 10_000L
+
     /** Minutes on the block ruler. Eleven steps, so the ruler's pitch scale ([Scale]) fits it exactly. 0 = none. */
     val BLOCK_STEPS = intArrayOf(0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480)
     const val DEFAULT_BLOCK_STEP = 4 // 60 minutes
@@ -105,6 +112,8 @@ object Blocking {
     fun holdFraction(heldMs: Long): Float = (heldMs.toFloat() / HOLD_MS).coerceIn(0f, 1f)
 
     fun holdSecondsLeft(heldMs: Long): Int = ceil((HOLD_MS - heldMs).coerceAtLeast(0L) / 1000.0).toInt()
+
+    fun unflagFraction(heldMs: Long): Float = (heldMs.toFloat() / UNFLAG_MS).coerceIn(0f, 1f)
 }
 
 /** What the overlay says. Calm, a little uncomfortable, never cruel. `%app%` becomes the app's name. */

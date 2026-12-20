@@ -104,7 +104,17 @@ class BlockerService : AccessibilityService() {
             note = note,
             // Posted: the overlay is torn down from inside its own composition otherwise.
             onGranted = { handler.post { Blocker.grant(pkg); evaluate() } },
-            onLeave = { handler.post { performGlobalAction(GLOBAL_ACTION_HOME) } },
+            // Leaving has to leave the app, not just the overlay. Back out of whatever is on top, then go home;
+            // hiding the cover alone drops you into the app you were being kept out of.
+            onLeave = {
+                handler.post {
+                    hide()
+                    current = null
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 140)
+                    handler.postDelayed(recheck, 800)
+                }
+            },
         )
         if (runCatching { w.show() }.isSuccess) {
             window = w

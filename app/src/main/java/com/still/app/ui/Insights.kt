@@ -1,5 +1,6 @@
 package com.still.app.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -230,7 +231,7 @@ fun InsightsPage(onClose: () -> Unit) {
                     else -> {
                         val most = max(1L, apps.maxOf { it.ms })
                         apps.forEach { AppRow(it, most) }
-                        Quiet("Swipe right if it helps you. Left if it steals your time. Tap to clear.", top = 18)
+                        Quiet("Swipe right if it helps you. Left if it steals your time. Hold a flagged one to take it off.", top = 18)
                     }
                 }
             }
@@ -388,6 +389,8 @@ private fun AppRow(use: AppUse, most: Long) {
 
     var offsetX by remember { mutableFloatStateOf(0f) }
     var armed by remember { mutableIntStateOf(0) }
+    // How far a held finger is through the ten seconds that take a distracting flag off.
+    var unflagFrac by remember { mutableFloatStateOf(0f) }
     val reveal = (abs(offsetX) / threshold).coerceIn(0f, 1f)
     val tone by animateColorAsState(
         when (flag) {
@@ -424,11 +427,40 @@ private fun AppRow(use: AppUse, most: Long) {
                 .graphicsLayer { translationX = offsetX }
                 .pointerInput(use.pkg) {
                     detectTapGestures(onTap = {
-                        if (curFlag != Flag.NONE) {
+                        // "useful" is a label you can drop with a tap. "distracting" is the one that was doing
+                        // something, so it comes off by hold only, below.
+                        if (curFlag == Flag.USEFUL) {
                             Blocker.flag(use.pkg, Flag.NONE)
                             Feel.select(view, false)
                         }
                     })
+                }
+                .pointerInput(use.pkg, flag) {
+                    if (flag != Flag.DISTRACTING) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val start = SystemClock.elapsedRealtime()
+                        unflagFrac = 0f
+                        Feel.holdStart(view)
+                        var earned = false
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!c.pressed) break
+                            val held = SystemClock.elapsedRealtime() - start
+                            unflagFrac = Blocking.unflagFraction(held)
+                            if (held >= Blocking.UNFLAG_MS) {
+                                earned = true
+                                break
+                            }
+                            c.consume()
+                        }
+                        unflagFrac = 0f
+                        if (earned) {
+                            Blocker.flag(use.pkg, Flag.NONE)
+                            Feel.select(view, false)
+                        }
+                    }
                 }
                 .pointerInput(use.pkg) {
                     var raw = 0f
@@ -499,7 +531,10 @@ private fun AppRow(use: AppUse, most: Long) {
                     .height(2.dp)
                     .drawBehind {
                         drawRect(p.ink.copy(alpha = 0.07f))
-                        drawRect(tone, size = Size(size.width * (use.ms.toFloat() / most).coerceIn(0f, 1f), size.height))
+                        // While a finger is held on a flagged row, this line is the hold: it fills as the flag is
+                        // about to come off, so the friction is something you can see.
+                        val f = if (unflagFrac > 0f) unflagFrac else (use.ms.toFloat() / most).coerceIn(0f, 1f)
+                        drawRect(tone, size = Size(size.width * f, size.height))
                     }
             )
         }

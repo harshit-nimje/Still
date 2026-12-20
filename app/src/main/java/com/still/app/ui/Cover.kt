@@ -70,25 +70,23 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
     var heldMs by remember { mutableLongStateOf(0L) }
     val holding = heldAt != 0L
 
+    // The countdown is drawn here but decided by the finger: this effect only paints the number and clicks every
+    // five seconds. It never grants. Granting used to live here, and a count that outlived the finger could let
+    // you in after letting go — the page kept counting while the touch was gone.
     LaunchedEffect(heldAt) {
         if (heldAt == 0L) {
             heldMs = 0L
             return@LaunchedEffect
         }
         var ticks = 0
-        while (true) {
-            val ms = SystemClock.elapsedRealtime() - heldAt
-            heldMs = ms.coerceAtMost(Blocking.HOLD_MS)
+        while (heldAt != 0L) {
+            val ms = (SystemClock.elapsedRealtime() - heldAt).coerceAtMost(Blocking.HOLD_MS)
+            heldMs = ms
             // A soft click every five seconds, so a held finger can tell it is still counting.
             val t = (ms / 5000L).toInt()
             if (t > ticks) {
                 ticks = t
                 if (ms < Blocking.HOLD_MS) Feel.dial(view)
-            }
-            if (ms >= Blocking.HOLD_MS) {
-                Feel.begin(view)
-                curGranted()
-                return@LaunchedEffect
             }
             withFrameNanos { }
         }
@@ -115,17 +113,31 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        heldAt = SystemClock.elapsedRealtime()
+                        val start = SystemClock.elapsedRealtime()
+                        heldAt = start
+                        heldMs = 0L
                         Feel.holdStart(view)
+                        var earned = false
                         while (true) {
                             val ev = awaitPointerEvent()
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!c.pressed) break
                             // Sliding off the screen is leaving.
                             if (c.position.x < 0f || c.position.y < 0f || c.position.x > size.width || c.position.y > size.height) break
+                            // The one place a way in is earned, and it needs the finger still on the glass. Every
+                            // exit above drops out of the loop first, so letting go early can only ever mean no.
+                            if (SystemClock.elapsedRealtime() - start >= Blocking.HOLD_MS) {
+                                earned = true
+                                break
+                            }
                             c.consume()
                         }
                         heldAt = 0L
+                        heldMs = 0L
+                        if (earned) {
+                            Feel.begin(view)
+                            curGranted()
+                        }
                     }
                 }
         ) {
