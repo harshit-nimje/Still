@@ -19,6 +19,15 @@ keytool -genkeypair -v \
   -dname "CN=Still, O=Harshit Nimje, C=IN"
 ```
 
+On Windows, PowerShell does not understand the trailing `\` — it reads it as another argument and keytool
+answers `Illegal option: \`. Either write it on one line:
+
+```powershell
+keytool -genkeypair -v -keystore still-release.jks -alias still -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Still, O=Harshit Nimje, C=IN"
+```
+
+or continue the line with a backtick (`` ` ``) instead of a backslash.
+
 It asks for a store password and a key password. Use a long random one from a password manager, and use the
 **same** value for both: Play and `apksigner` are happier that way, and there is one secret to keep instead of two.
 
@@ -29,6 +38,8 @@ Check it:
 ```bash
 keytool -list -v -keystore still-release.jks -alias still | grep -E 'Alias|SHA256|Valid'
 ```
+
+On Windows: `keytool -list -v -keystore still-release.jks -alias still | Select-String 'Alias|SHA256|Valid'`
 
 Keep the `SHA256` line. That fingerprint is how you prove a build is yours, and it is the only way to recover
 the key if you ever have to ask Google about it.
@@ -58,6 +69,17 @@ gh secret set RELEASE_KEY_PASSWORD         # same value as the store password
 
 `base64 -w0` writes the whole file on one line with no wrapping. A wrapped file decodes to a corrupt keystore
 and the build fails at `validateSigningRelease` with `Keystore was tampered with, or password was incorrect`.
+
+On Windows, PowerShell has no `<` redirection and no `-w0`; use these instead:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("still-release.jks")) | Set-Content -NoNewline still-release.jks.b64
+
+gh secret set RELEASE_KEYSTORE_BASE64 --body (Get-Content -Raw still-release.jks.b64)
+gh secret set RELEASE_KEYSTORE_PASSWORD    # paste the store password
+gh secret set RELEASE_KEY_ALIAS --body still
+gh secret set RELEASE_KEY_PASSWORD         # same value as the store password
+```
 
 Then delete the `.b64` file. It is git-ignored, but it is the key in another form.
 
