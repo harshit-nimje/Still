@@ -47,7 +47,4 @@ dependencies {
     // org.json is part of the Android framework, so on a JVM it is a stub that throws. The real one lets the
     // codec be tested off a device — which is the whole reason the codec lives in Thoughts.kt.
     testImplementation("org.json:json:20240303")
-    // org.json is part of the Android framework, so on a JVM it is a stub that throws. The real one lets the
-    // codec be tested off a device — which is the whole reason the codec lives in Thoughts.kt.
-    testImplementation("org.json:json:20240303")
 }
