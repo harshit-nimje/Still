@@ -35,6 +35,29 @@ class BlockerService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val recheck = Runnable { evaluate() }
+
+    /**
+     * The safety net. The accessibility callback is the fast path, but it only fires when a window change is
+     * announced, and one can be missed or swallowed: a window that comes up without an event, an app resumed
+     * from recents in a way that never reaches us, an overlay torn down by something else. This asks the system
+     * outright, every tick, and puts the cover back if the answer is a covered app with no cover on it.
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            val pkg = Screen.foreground(this@BlockerService)
+            if (pkg != null) {
+                if (pkg != current) {
+                    current = pkg
+                    evaluate()
+                } else {
+                    // Same app as last tick: the cover may have been taken down under us. Put it back.
+                    val cover = Blocker.cover(pkg, System.currentTimeMillis())
+                    if (cover != null && (window == null || !window!!.attached())) show(pkg, cover)
+                }
+            }
+            handler.postDelayed(this, if (watchFast()) WATCH_FAST_MS else WATCH_SLOW_MS)
+        }
+    }
     private var current: String? = null
     private var window: CoverWindow? = null
     private var shownFor: String? = null
@@ -45,7 +68,13 @@ class BlockerService : AccessibilityService() {
         Settings.init(application)
         Blocker.init(application)
         Feel.init(this)
+        handler.removeCallbacks(watch)
+        handler.postDelayed(watch, WATCH_SLOW_MS)
     }
+
+    /** Look often while a block or a timer is running, and seldom the rest of the time: a poll is not free. */
+    private fun watchFast(): Boolean =
+        window != null || Blocker.until > System.currentTimeMillis() || Blocker.cover(current ?: "", System.currentTimeMillis()) != null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -65,12 +94,14 @@ class BlockerService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         hide()
         handler.removeCallbacks(recheck)
+        handler.removeCallbacks(watch)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         hide()
         handler.removeCallbacks(recheck)
+        handler.removeCallbacks(watch)
         super.onDestroy()
     }
 
@@ -90,7 +121,8 @@ class BlockerService : AccessibilityService() {
     }
 
     private fun show(pkg: String, cover: Cover) {
-        if (shownFor == pkg && window != null) return
+        // A window that is no longer attached was taken away from outside: it does not count as shown.
+        if (shownFor == pkg && window?.attached() == true) return
         hide()
         if (!android.provider.Settings.canDrawOverlays(this)) return
         val name = label(pkg)
@@ -137,6 +169,10 @@ class BlockerService : AccessibilityService() {
 
     private companion object {
         val TRANSIENT = setOf("com.android.systemui")
+
+        /** Half a second while something is being kept off; two and a half otherwise. */
+        const val WATCH_FAST_MS = 500L
+        const val WATCH_SLOW_MS = 2500L
     }
 }
 
@@ -188,6 +224,9 @@ internal class CoverWindow(
         frame = f
         f.requestFocus()
     }
+
+    /** Still on screen? A window removed by the system or by another app is not. */
+    fun attached(): Boolean = frame?.isAttachedToWindow == true
 
     fun remove() {
         frame?.let { runCatching { wm.removeViewImmediate(it) } }

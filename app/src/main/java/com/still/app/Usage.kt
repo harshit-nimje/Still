@@ -52,6 +52,31 @@ object Screen {
         }
     }
 
+    /**
+     * The app in front right now, asked of the system instead of waited for. The accessibility callback only
+     * fires when a window changes, and a window change can be missed, swallowed or never announced — this cannot:
+     * it reads the same event stream the insights page reads, so it answers "what is actually in front" rather
+     * than "what was I told about".
+     *
+     * Only resumed events move the answer, and that is deliberate: a pause with nothing after it means a dialog
+     * over the app, not that the app left. Null when usage access is off or nothing resumed recently.
+     */
+    fun foreground(ctx: Context, now: Long = System.currentTimeMillis()): String? {
+        if (!hasAccess(ctx)) return null
+        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
+        val e = UsageEvents.Event()
+        var last: String? = null
+        val stream = runCatching { usm.queryEvents(now - 10_000L, now) }.getOrNull() ?: return null
+        while (stream.hasNextEvent()) {
+            stream.getNextEvent(e)
+            // ACTIVITY_RESUMED is the same value as the old MOVE_TO_FOREGROUND, so this covers 26 up.
+            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+            val pkg = e.packageName ?: continue
+            if (pkg.isNotBlank()) last = pkg
+        }
+        return last
+    }
+
     /** Blocking, off the main thread: this walks a week of system events. [flagged] apps are listed even at 0m. */
     fun load(ctx: Context, flagged: Set<String>, days: Int = 7, now: Long = System.currentTimeMillis()): Usage {
         val usm = ctx.getSystemService(UsageStatsManager::class.java)
