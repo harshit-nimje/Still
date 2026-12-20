@@ -1,8 +1,11 @@
 package com.still.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -38,11 +41,10 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.still.app.DayLog
+import com.still.app.Feel
 import com.still.app.Goal
 import com.still.app.Journey
 import com.still.app.Thought
@@ -132,6 +135,19 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
     val now = all.filter { !it.later }
     val later = all.filter { it.later }
 
+    val view = LocalView.current
+    val ctx = LocalContext.current
+    // Notifications are asked for once, at the moment a timer first starts: that is when they mean something.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // A short word where the weekday is, after the sound switch is flipped.
+    var feelNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(feelNote) {
+        if (feelNote != null) {
+            delay(1600)
+            feelNote = null
+        }
+    }
+
     var laterOpen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var shapingId by remember { mutableStateOf<Long?>(null) }
@@ -193,6 +209,7 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
         val s = raw.trim()
         if (s.isNotEmpty()) {
             vm.add(s)
+            Feel.add(view)
             draft = ""
         }
     }
@@ -261,12 +278,24 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
                                 }
                             }
                             Text(
-                                LocalDate.now().dayOfWeek.getDisplayName(DateStyle.FULL, Locale.getDefault()),
+                                feelNote ?: LocalDate.now().dayOfWeek.getDisplayName(DateStyle.FULL, Locale.getDefault()),
                                 color = p.ink.copy(alpha = .32f),
                                 fontFamily = Type.serif(300, italic = true),
                                 fontStyle = FontStyle.Italic,
                                 fontSize = 16.sp,
-                                modifier = Modifier.padding(bottom = 6.dp),
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
+                                    // Long-press the weekday: sound off / on. A plain tap still opens the page for writing.
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onTap = { focusDraft() },
+                                            onLongPress = {
+                                                Feel.setSound(!Feel.soundOn)
+                                                if (Feel.soundOn) Feel.soundOnPreview()
+                                                feelNote = if (Feel.soundOn) "sound on" else "sound off"
+                                            },
+                                        )
+                                    },
                             )
                         }
                     }
@@ -283,7 +312,15 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel()) {
                         onRelease = { vm.release(t.id) },
                         onAside = { vm.setAside(t.id) },
                         onShaping = { on -> shapingId = if (on) t.id else null },
-                        onShape = { level, minutes -> vm.shape(t.id, level, minutes) },
+                        onShape = { level, minutes ->
+                            vm.shape(t.id, level, minutes)
+                            if (minutes > 0 && Build.VERSION.SDK_INT >= 33 && !vm.notifAsked &&
+                                ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                vm.markNotifAsked()
+                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
                         onEdit = { vm.edit(t.id, it) },
                         modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = placeSpec),
                     )
@@ -397,7 +434,6 @@ private fun ThoughtRow(
 ) {
     val p = LocalPalette.current
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isLater = rank < 0
@@ -456,11 +492,7 @@ private fun ThoughtRow(
     )
     val startedFinished = remember { finished }
     LaunchedEffect(finished) {
-        if (finished && !startedFinished) {
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            delay(220)
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        }
+        if (finished && !startedFinished) Feel.timerDone(view)
     }
 
     val curThought by rememberUpdatedState(thought)
@@ -473,6 +505,7 @@ private fun ThoughtRow(
 
     suspend fun leave(dir: Int) {
         exitDir = dir
+        if (dir > 0) Feel.released(view) else Feel.aside(view)
         coroutineScope {
             launch { animate(offsetX, dir * widthPx * 0.22f, animationSpec = tween(750, easing = Soft)) { v, _ -> offsetX = v } }
             dissolve.animateTo(1f, tween(800, easing = Soft))
@@ -499,7 +532,7 @@ private fun ThoughtRow(
             // Tap: bring forward. Tap the first one again: edit.
             .pointerInput(thought.id, rank, editing) {
                 if (editing) return@pointerInput
-                detectTapGestures(onTap = { if (rank == 0) editing = true else curFocus() })
+                detectTapGestures(onTap = { if (rank == 0) editing = true else { Feel.forward(view); curFocus() } })
             }
             // Swipe: right releases, left sets aside.
             .pointerInput(thought.id, editing) {
@@ -518,7 +551,7 @@ private fun ThoughtRow(
                         }
                         if (a != armed) {
                             armed = a
-                            if (a != 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (a != 0) Feel.armed(view)
                         }
                     },
                     onDragEnd = {
@@ -566,7 +599,7 @@ private fun ThoughtRow(
                         level = startLevel
                         shaping = true
                         curShaping(true)
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        Feel.holdStart(view)
                     },
                     onDrag = { change, delta ->
                         change.consume()
@@ -576,20 +609,17 @@ private fun ThoughtRow(
                         val l = (startLevel - (ay / levelPx).roundToInt()).coerceIn(0, LEVEL_WEIGHTS.lastIndex)
                         if (s != stepIdx) {
                             stepIdx = s
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            Feel.rulerStep(view, s)
                         }
                         if (l != level) {
                             level = l
-                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            Feel.weightStep(view, l)
                         }
                     },
                     onDragEnd = {
                         shaping = false
                         curShaping(false)
-                        view.performHapticFeedback(
-                            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
-                            else HapticFeedbackConstants.LONG_PRESS
-                        )
+                        Feel.shaped(view)
                         curShape(level, STEPS[stepIdx])
                     },
                     onDragCancel = {
@@ -620,7 +650,10 @@ private fun ThoughtRow(
                     var gotFocus by remember { mutableStateOf(false) }
                     val commit = {
                         val t = tf.text.trim()
-                        if (t.isNotEmpty() && t != thought.text) curEdit(t)
+                        if (t.isNotEmpty() && t != thought.text) {
+                            curEdit(t)
+                            Feel.edited(view)
+                        }
                         editing = false
                     }
                     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }

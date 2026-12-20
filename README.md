@@ -15,6 +15,20 @@ A to-do app that behaves like a quiet mind. Jetpack Compose + Kotlin, no depende
 - **Heat**: the more on today's list (bolder counts more), the warmer the page and its glow. Finishing cools it.
 - **Hints** at the bottom shuffle every few seconds.
 
+## Sound, touch and notifications
+Every gesture has a matching sound and haptic, defined together in `Feel.kt`.
+- **Sounds** are short generated bells and bowls (`tools/gen_sounds.py` renders them into `res/raw`, about 110 KB in all). Writing a thought is a low pluck; done is two rising glass notes; set aside is two falling ones; holding opens a bowl.
+- **The ruler** (timer minutes, and the first-run days) climbs a two-octave pentatonic scale as you slide, so it always sounds like a tune. Heavier thoughts sound lower.
+- **Timer ends** on the page: a three-note bell and two slow pulses. With the page closed: a quiet notification (task text hidden on the lock screen). The morning page opens with a slow arpeggio.
+- Sounds ride the *sonification* stream: your music keeps playing, and the phone's silent mode silences the app. Haptics follow the system's touch-feedback setting.
+- **Long-press the weekday** to switch sound off or on. A plain tap still opens the page for writing.
+- Notification permission is asked once, the first time a timer starts. Declined is fine: timers still run on the page.
+
+## Focus mode (next update)
+Groundwork is in place, nothing is watching your phone yet.
+- `Focus.kt`: a focus session is the front-most thought with a live timer (`vm.focusSession()`); `NudgePolicy` decides when a nudge is fair (20 s grace, 4 min apart, three at most, none in the last minute); `DistractionMonitor` is the interface the detector will implement.
+- `Notifier.nudge()` and the `nudge` and `focus` notification channels exist already, with a soft bowl sound for nudges.
+
 ## Look
 - Fraunces (variable, "soft" axis on, "wonk" off). Weight is the thought's temperature.
 - Thoughts fade by distance from your attention. A hairline under each one keeps the order; when a timer runs, an accent line drains along it.
