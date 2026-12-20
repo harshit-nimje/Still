@@ -8,6 +8,7 @@ dependencies — Jetpack Compose and Kotlin, and nothing else.
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-6f80ff)](https://kotlinlang.org)
 [![licence](https://img.shields.io/badge/licence-MIT-6f80ff)](LICENSE)
 [![no network](https://img.shields.io/badge/network-none-6f80ff)](#privacy)
+[![Orion Store](https://img.shields.io/badge/Orion%20Store-Get%20it-6f80ff)](https://rookieenough.github.io/Orion-Data/app/?id=still)
 
 ## Screenshots
 
@@ -21,6 +22,13 @@ dependencies — Jetpack Compose and Kotlin, and nothing else.
 
 ## Install
 
+### From Orion Store
+
+[**Get it on Orion Store**](https://rookieenough.github.io/Orion-Data/app/?id=still) — it handles the download and
+the updates for you.
+
+### From the releases here
+
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
@@ -29,6 +37,23 @@ adb install -r Still-1.6.1.apk
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over
 each other. A build from before that was signed with the debug key: uninstall it once, then install.
+
+### If Play Protect blocks the install
+
+Still is not on Google Play, so Play Protect has never seen it. Sideloaded builds from a developer it does not
+recognise get "Play Protect doesn't recognise this app's developer" or "Unsafe app blocked" — that is the app
+being unknown, not the app being dangerous. You can install anyway:
+
+1. On the warning, tap **More details**, then **Install anyway**. If the dialog offers only **OK**, continue below.
+2. Open **Play Store → your profile picture → Play Protect → the gear icon → Scan apps with Play Protect**, and
+   turn it off. Install Still. Turn it back on afterwards.
+3. If nothing happens when you tap the APK, the browser or file manager is the blocker, not Play Protect: open
+   **Settings → Apps → Special app access → Install unknown apps** and allow the app you are downloading with.
+4. After the install, tap **Play Store → Play Protect → Scan now**. Still should come back clean.
+
+Only do this for a build you trust, and turn scanning back on when you are done — it is what protects you from
+everything else. Every APK in this repo is signed with the same key; compare the certificate fingerprint against
+the one in the release notes if you want to be sure of what you installed.
 
 ## Gestures
 
