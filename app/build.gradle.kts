@@ -31,8 +31,8 @@ android {
         applicationId = "com.still.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.5.2"
+        versionCode = 9
+        versionName = "1.6.0"
     }
 
     signingConfigs {
@@ -72,6 +72,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    // The pause screen is a Compose view inside a service window, so it needs the view-tree owners by hand.
+    implementation("androidx.savedstate:savedstate-ktx:1.2.1")
 
     testImplementation("junit:junit:4.13.2")
     // org.json is part of the Android framework, so on a JVM it is a stub that throws. The real one lets the

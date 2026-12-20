@@ -12,6 +12,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Settings.init(application)
+        Blocker.init(application)
         Feel.init(this)
         Notifier.ensureChannels(this)
         Notifier.scheduleCheckin(this)

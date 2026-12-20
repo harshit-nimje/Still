@@ -118,6 +118,7 @@ private val HINTS = listOf(
     "Tap the first task again to edit it.",
     "Tap empty space to write.",
     "Swipe up from the bottom for settings.",
+    "Swipe left on the empty space below: your screen time.",
     "Don't overwork yourself. Fewer, finished.",
     "One step is enough.",
 )
@@ -133,7 +134,7 @@ private val placeSpec = spring<IntOffset>(dampingRatio = 1f, stiffness = 120f)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}) {
+fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, onInsights: () -> Unit = {}) {
     val p = LocalPalette.current
     val all by vm.thoughts.collectAsStateWithLifecycle()
     val now = all.filter { !it.later }
@@ -158,6 +159,7 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}) 
     val focus = remember { FocusRequester() }
     val imeVisible = WindowInsets.isImeVisible
     val curSettings by rememberUpdatedState(onSettings)
+    val curInsights by rememberUpdatedState(onInsights)
     // Settings open only from calm: not while shaping a task, not while the keyboard is up.
     val canOpenSettings by rememberUpdatedState(shapingId == null && !imeVisible)
 
@@ -257,6 +259,33 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}) 
                             fired = true
                             Feel.holdStart(view)
                             curSettings()
+                        }
+                        if (!c.pressed) break
+                    }
+                }
+            }
+            // Swipe left on the empty space at the bottom to open insights. Same watching-without-consuming as
+            // above, but on the Final pass: a task row that takes the swipe (set aside) has marked it consumed
+            // by then, so this only fires on space nothing else wanted.
+            .pointerInput(Unit) {
+                val trigger = 72.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (down.position.y < size.height * 0.55f) return@awaitEachGesture
+                    var dx = 0f
+                    var dy = 0f
+                    var taken = false
+                    var fired = false
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Final)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (c.isConsumed) taken = true
+                        dx += c.position.x - c.previousPosition.x
+                        dy += c.position.y - c.previousPosition.y
+                        if (!fired && !taken && -dx > trigger && abs(dy) < -dx * 0.5f && canOpenSettings) {
+                            fired = true
+                            Feel.holdStart(view)
+                            curInsights()
                         }
                         if (!c.pressed) break
                     }

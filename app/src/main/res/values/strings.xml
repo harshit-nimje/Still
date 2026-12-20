@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_description">Still sees which app comes to the front, and only that. It never reads what is on your screen. When that app is one you marked as distracting, and a task timer or a block is running, Still puts a quiet pause screen over it.</string>
+</resources>

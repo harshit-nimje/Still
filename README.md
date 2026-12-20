@@ -24,7 +24,7 @@ dependencies — Jetpack Compose and Kotlin, and nothing else.
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
-adb install -r Still-1.5.2.apk
+adb install -r Still-1.6.0.apk
 ```
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over
@@ -40,6 +40,7 @@ each other. A build from before that was signed with the debug key: uninstall it
 | Hold, then drag without lifting | Sideways sets minutes, up and down sets weight. Every step clicks. Lift to start the timer right there. |
 | Tap empty space | Write. Enter commits. |
 | Swipe up from the bottom | Settings. |
+| Swipe left on the empty space at the bottom | Insights: screen time, top apps, blocking. |
 | Long-press the weekday | Sound off or on. A plain tap still opens the page. |
 
 ## The day
@@ -83,6 +84,32 @@ started “…”?", "Nothing on today's list. What is one step?" (`Nudges.kt`, 
   since lines can name your tasks.
 - "try one" in settings sends one now.
 
+## Insights and blocking
+
+Swipe left on the empty space at the bottom (swipe right on empty space, or Back, to return).
+
+- **Screen time**: today's total and the last seven days, then your top apps. Swipe an app **right** if it helps
+  you (useful) or **left** if it steals your time (distracting). Tap a flagged app to clear it.
+- **Block now**: hold the line, then slide sideways for how long (15 minutes to 8 hours), the same gesture as a
+  task's timer. A block can be made longer but never shorter.
+- **Automatic**: distracting apps are also covered for as long as any task timer is running.
+- **The pause screen**: opening a covered app puts a quiet one-liner over it ("Take a few deep breaths to check if
+  you need to use Instagram."). The only way in is to press and hold anywhere on it for 30 seconds in one go;
+  lifting your finger starts the count again. That earns 10 minutes in that app, then the pause screen returns.
+  "leave" goes home. Phone, settings and the installer are never covered.
+
+It needs four switches, all on the insights page, each opening the right system screen:
+
+| Switch | Why |
+| --- | --- |
+| Usage access | To read how long each app was in front. Only for the screen-time numbers. |
+| Display over other apps | So the pause screen can sit on top of an app. |
+| Accessibility | To learn which app just opened. Still listens to window changes only and cannot read the screen (`canRetrieveWindowContent` is off). |
+| Device admin | Only so Still can't be uninstalled in one tap while it is blocking. Switch it off in settings to uninstall. |
+
+If you installed the APK by hand, Android 13+ may grey out Accessibility: open App info, the ⋮ menu, then
+*Allow restricted settings*.
+
 ## Settings
 
 Swipe up on the empty space at the bottom of the page. Theme (system, light, dark), sound, haptics, nudges and
@@ -95,6 +122,9 @@ tried in settings. Declined is fine — timers still run on the page.
 
 No account, no analytics, no network permission at all. Your list lives in this app's private storage on your
 phone, and nothing else reads it. Notifications hide the text on the lock screen.
+
+Screen time is read from Android's own usage stats and shown on the page; it is never stored or sent anywhere. The
+accessibility service sees only which app is in front, nothing on its screen.
 
 ## Build from source
 
@@ -123,7 +153,8 @@ gradle :app:testDebugUnitTest
 ```
 
 They cover the parts that would hurt if they broke: the JSON codec for the list (`Thoughts.encode`/`decode`),
-timers, the goal journey, the scale the dials climb, and the nudge schedule and wording.
+timers, the goal journey, the scale the dials climb, the nudge schedule and wording, and the blocking rules
+(when an app is covered, how the 30-second hold earns 10 minutes) and the screen-time maths.
 
 ## Store assets
 
