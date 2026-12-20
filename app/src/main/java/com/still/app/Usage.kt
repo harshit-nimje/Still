@@ -13,6 +13,34 @@ import java.time.ZoneId
 /** What the insights page shows: today's total, the last days' totals (oldest first, today last), and the apps. */
 data class Usage(val today: Long, val week: List<Long>, val apps: List<AppUse>)
 
+/**
+ * The last read, kept warm. Reading a week of events is not expensive, but it is not instant either: a page that
+ * is left and come back to used to blank and then fill, which reads as a fault rather than as data. This holds
+ * what was read, so the page opens on the numbers it had and quietly replaces them a moment later.
+ */
+object Warm {
+    @Volatile
+    var usage: Usage? = null
+        private set
+    @Volatile
+    var at: Long = 0L
+        private set
+
+    fun keep(u: Usage, now: Long = System.currentTimeMillis()) {
+        usage = u
+        at = now
+    }
+
+    fun clear() {
+        usage = null
+        at = 0L
+    }
+
+    /** Still worth showing without a fresh read? Short, so the numbers are never stale by more than a moment. */
+    fun recent(now: Long = System.currentTimeMillis(), within: Long = 30_000L): Boolean =
+        usage != null && now - at < within
+}
+
 /** Reads screen time from the system. The maths is in [ScreenTime]; this only gathers events and names. */
 object Screen {
 

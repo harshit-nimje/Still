@@ -82,6 +82,7 @@ import com.still.app.Blocking
 import com.still.app.Feel
 import com.still.app.Flag
 import com.still.app.Screen
+import com.still.app.Warm
 import com.still.app.ScreenTime
 import com.still.app.Usage
 import com.still.app.clock
@@ -128,12 +129,24 @@ fun InsightsPage(onClose: () -> Unit) {
     val adminOk = remember(tick) { Access.admin(ctx) }
     val ready = overlayOk && a11yOk
 
-    val usage by produceState<Usage?>(null, tick, usageOk) {
-        value = if (usageOk) {
-            withContext(Dispatchers.IO) {
-                runCatching { Screen.load(ctx, Blocker.distracting + Blocker.useful) }.getOrNull()
-            }
-        } else null
+    // Starts on the last read rather than on nothing, so coming back to the page lands on the numbers instead of
+    // blinking through an empty one. The fresh read replaces it in place, and is skipped entirely when the warm
+    // copy is only a few seconds old, so flipping between pages costs nothing.
+    val usage by produceState(Warm.usage, tick, usageOk) {
+        if (!usageOk) {
+            Warm.clear()
+            value = null
+            return@produceState
+        }
+        value = Warm.usage
+        if (Warm.recent()) return@produceState
+        val fresh = withContext(Dispatchers.IO) {
+            runCatching { Screen.load(ctx, Blocker.distracting + Blocker.useful) }.getOrNull()
+        }
+        if (fresh != null) {
+            Warm.keep(fresh)
+            value = fresh
+        }
     }
 
     // A one-second heartbeat only while a block is running.
