@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.still.app.R
 
@@ -37,11 +38,30 @@ val LocalPalette = staticCompositionLocalOf { LightPalette }
 /** Every movement in the app eases out slowly, like settling. */
 val Soft = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
+/**
+ * Fraunces, variable. SOFT rounds the corners, WONK is off so nothing gets quirky.
+ * Weights are cached so dragging through temperatures never builds a typeface twice.
+ */
 object Type {
-    val Serif = FontFamily(
-        Font(R.font.instrument_serif, FontWeight.Normal, FontStyle.Normal),
-        Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
-    )
+    private val cache = HashMap<Int, FontFamily>()
+
+    fun serif(weight: Int, italic: Boolean = false): FontFamily =
+        cache.getOrPut(weight * 2 + if (italic) 1 else 0) {
+            val settings = FontVariation.Settings(
+                FontVariation.weight(weight),
+                FontVariation.Setting("SOFT", 100f),
+                FontVariation.Setting("WONK", 0f),
+                FontVariation.Setting("opsz", 36f),
+            )
+            FontFamily(
+                Font(
+                    resId = if (italic) R.font.fraunces_italic else R.font.fraunces,
+                    weight = FontWeight(weight),
+                    style = if (italic) FontStyle.Italic else FontStyle.Normal,
+                    variationSettings = settings,
+                )
+            )
+        }
 }
 
 @Composable

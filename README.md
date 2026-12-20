@@ -2,23 +2,38 @@
 
 A to-do app that behaves like a quiet mind. Jetpack Compose + Kotlin, no dependencies, no network.
 
-- One page. Your top thought is large and bright; everything else fades with distance from your attention.
-- Write straight onto the page. No input bar, no buttons.
-- Swipe right to release a thought. Swipe left to set it aside (it moves to "later"). Tap any thought to bring it forward.
-- The background thins out as your mind clears. Releasing a thought lets the page breathe.
+## Gestures
+- **Tap** a thought: bring it forward. **Tap the first one again**: edit it in place.
+- **Swipe right**: release it (it dissolves). **Swipe left**: set it aside, into "later".
+- **Hold, then drag without lifting**: sideways sets minutes (leftmost = no timer), up and down sets weight (thin to bold). Every step clicks. Lift to start the timer right there.
+- Write anywhere: tap empty space and type. Enter commits.
 
-## Install the APK
+## Look
+- Fraunces (variable, "soft" axis on, "wonk" off). Weight is the thought's temperature.
+- Thoughts fade by distance from your attention. A hairline under each one keeps the order; when a timer runs, an accent line drains along it.
+- No scrolling: the page only holds what fits ("3 more on your mind" for the rest).
 
-Every push to `main` builds and publishes a release, so this link always points at the newest APK:
+## Install
 
-**https://github.com/harshit-nimje/Tally/releases/latest/download/Still.apk**
+Grab the APK from the [latest release](https://github.com/harshit-nimje/Still/releases/latest), then:
 
-Open it on your phone and install (allow "install unknown apps" for your browser), or `adb install -r Still.apk`.
-The APK is signed with the debug key, which is fine for sideloading — a Play Store upload needs a real keystore.
+```bash
+adb install -r Still-<version>.apk
+```
 
-Older builds, plus `Still-debug.apk`: https://github.com/harshit-nimje/Tally/releases
+Builds are signed with the debug key, so a new APK installs over the old one and keeps your thoughts.
 
 ## Build
-- Android Studio: open the folder, let it sync, Run.
-- CLI: `gradle assembleRelease` (Gradle 8.9, JDK 17).
-- CI: `.github/workflows/build.yml` runs on every push and pull request — it builds debug and release APKs, uploads them as workflow artifacts, and on `main` publishes them as a GitHub release. Run it by hand from Actions → Build APK → Run workflow.
+
+Open in Android Studio, or:
+
+```bash
+gradle testDebugUnitTest assembleRelease    # Gradle 8.9, JDK 17
+```
+
+Every push to `main` runs the workflow: unit tests, the release APK, and a GitHub release tagged
+`v<version>-b<run>` with the APK attached.
+
+The list lives in `SharedPreferences("still")` as one JSON array of `Thought`s. `Thoughts.encode` and
+`Thoughts.decode` are the only two functions that touch it, and `ThoughtsTest` is what stops them
+drifting apart.

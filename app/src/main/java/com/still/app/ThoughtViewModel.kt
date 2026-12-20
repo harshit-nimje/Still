@@ -7,15 +7,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONArray
-import org.json.JSONObject
 
 /** One thing on your mind. List order is attention order: first is what you're holding right now. */
-data class Thought(val id: Long, val text: String, val later: Boolean = false)
+data class Thought(
+    val id: Long,
+    val text: String,
+    val later: Boolean = false,
+    /** Temperature 0..4: drives how thin or bold the words are. */
+    val level: Int = 2,
+    /** Minutes you gave yourself; 0 means no timer. */
+    val minutes: Int = 0,
+    /** Epoch millis when the timer started; 0 when there isn't one. */
+    val startedAt: Long = 0L,
+)
 
 class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("still", Context.MODE_PRIVATE)
@@ -31,9 +42,51 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
     var learned by mutableStateOf(prefs.getBoolean("learned", false))
         private set
 
-    fun add(text: String) = change { list ->
-        val id = (list.maxOfOrNull { it.id } ?: 0L) + 1
-        list + Thought(id, text)
+    /** Same, for the hold-and-drag gesture. */
+    var shaped by mutableStateOf(prefs.getBoolean("shaped", false))
+        private set
+
+    /** The thought you just wrote, so it can stay put instead of fading in. */
+    var freshId by mutableStateOf<Long?>(null)
+        private set
+
+    fun add(text: String) {
+        val id = (_thoughts.value.maxOfOrNull { it.id } ?: 0L) + 1
+        change { it + Thought(id, text) }
+        freshId = id
+        viewModelScope.launch {
+            delay(1500)
+            if (freshId == id) freshId = null
+        }
+    }
+
+    fun edit(id: Long, text: String) =
+        change { list -> list.map { if (it.id == id) it.copy(text = text) else it } }
+
+    /** Set temperature and time in one go. A timer starts now unless the same one is already running. */
+    fun shape(id: Long, level: Int, minutes: Int) {
+        val now = System.currentTimeMillis()
+        change { list ->
+            list.map {
+                if (it.id != id) it else {
+                    val stillRunning = it.minutes == minutes && it.startedAt > 0 &&
+                        now < it.startedAt + it.minutes * 60_000L
+                    it.copy(
+                        level = level,
+                        minutes = minutes,
+                        startedAt = when {
+                            minutes <= 0 -> 0L
+                            stillRunning -> it.startedAt
+                            else -> now
+                        },
+                    )
+                }
+            }
+        }
+        if (!shaped) {
+            shaped = true
+            prefs.edit().putBoolean("shaped", true).apply()
+        }
     }
 
     /** Bring a thought to the front of your attention. */
@@ -70,19 +123,9 @@ class ThoughtViewModel(app: Application) : AndroidViewModel(app) {
         save(_thoughts.value)
     }
 
-    private fun load(): List<Thought> = runCatching {
-        val arr = JSONArray(prefs.getString("thoughts", "[]"))
-        List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            Thought(o.getLong("id"), o.getString("text"), o.optBoolean("later"))
-        }
-    }.getOrDefault(emptyList())
+    private fun load(): List<Thought> = Thoughts.decode(prefs.getString("thoughts", null))
 
     private fun save(list: List<Thought>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(JSONObject().put("id", it.id).put("text", it.text).put("later", it.later))
-        }
-        prefs.edit().putString("thoughts", arr.toString()).apply()
+        prefs.edit().putString("thoughts", Thoughts.encode(list)).apply()
     }
 }
