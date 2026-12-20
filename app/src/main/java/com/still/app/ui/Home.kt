@@ -279,7 +279,10 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, 
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Final)
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (c.isConsumed) taken = true
+                        // Only a move that someone consumed means a row took this swipe. The down is
+                        // already consumed by the clickable on this same page, so counting it made `taken`
+                        // true before the finger moved and the gesture could never fire.
+                        if (c.isConsumed && c.position != c.previousPosition) taken = true
                         dx += c.position.x - c.previousPosition.x
                         dy += c.position.y - c.previousPosition.y
                         if (!fired && !taken && -dx > trigger && abs(dy) < -dx * 0.5f && canOpenSettings) {
@@ -466,6 +469,25 @@ fun HomeScreen(vm: ThoughtViewModel = viewModel(), onSettings: () -> Unit = {}, 
                         )
                     }
                 }
+            }
+
+            // Insights has a door of its own. The swipe is a shortcut, not the way in: a page you cannot
+            // find is a page that does not exist. As quiet as the hint, so it reads as part of the page.
+            if (!imeVisible && shapingId == null) {
+                Text(
+                    "insights",
+                    color = p.ink.copy(alpha = .26f),
+                    fontFamily = Type.serif(300, italic = true),
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 24.dp, bottom = 18.dp)
+                        .clickable(remember { MutableInteractionSource() }, null) {
+                            Feel.select(view, true)
+                            curInsights()
+                        },
+                )
             }
         }
     }
