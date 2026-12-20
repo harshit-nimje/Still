@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.getValue
@@ -52,23 +54,58 @@ object Feel {
     var hapticsOn by mutableStateOf(true)
         private set
 
+    /** True while the pause screen is on show: its sounds must outlive the page stopping behind it. */
+    @Volatile var coverUp = false
+
     private var pool: SoundPool? = null
     private val ids = IntArray(Cue.values().size)
     private var prefs: android.content.SharedPreferences? = null
+    private var app: Context? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val trimNow = Runnable { if (!inForeground && !coverUp) release() }
 
-    fun init(context: Context) {
+    /**
+     * Reads the two switches once, and (unless [warm] is false) loads the sounds. The accessibility service passes
+     * false: it keeps the switches but only loads sounds while the pause screen is up.
+     */
+    fun init(context: Context, warm: Boolean = true) {
+        if (app == null) {
+            val a = context.applicationContext
+            app = a
+            prefs = a.getSharedPreferences("still", Context.MODE_PRIVATE)
+            soundOn = prefs?.getBoolean("sound", true) ?: true
+            hapticsOn = prefs?.getBoolean("haptics", true) ?: true
+        }
+        if (warm) warm()
+    }
+
+    /** Loads the sounds if they are not loaded. Cheap to call again. Cancels a pending [trimSoon]. */
+    fun warm() {
+        main.removeCallbacks(trimNow)
         if (pool != null) return
-        val app = context.applicationContext
-        prefs = app.getSharedPreferences("still", Context.MODE_PRIVATE)
-        soundOn = prefs?.getBoolean("sound", true) ?: true
-        hapticsOn = prefs?.getBoolean("haptics", true) ?: true
+        val a = app ?: return
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val p = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attrs).build()
-        Cue.values().forEach { ids[it.ordinal] = p.load(app, it.res, 1) }
+        Cue.values().forEach { ids[it.ordinal] = p.load(a, it.res, 1) }
         pool = p
+    }
+
+    /**
+     * Frees the decoded sounds a few seconds from now, unless the page or the pause screen is up by then. The
+     * pause makes a last sound ring out first. While only the accessibility service is alive, nothing here holds
+     * memory: the next [warm] brings the sounds back.
+     */
+    fun trimSoon() {
+        main.removeCallbacks(trimNow)
+        main.postDelayed(trimNow, 4000L)
+    }
+
+    private fun release() {
+        pool?.release()
+        pool = null
     }
 
     fun setSound(on: Boolean) {

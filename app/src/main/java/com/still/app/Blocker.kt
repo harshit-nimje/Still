@@ -64,15 +64,37 @@ object Blocker {
         prefs?.edit()?.putString("bkGrants", Blocking.encodeGrants(grants))?.apply()
     }
 
+    // The saved list is parsed only when its text has changed. SharedPreferences hands back the same string until
+    // someone writes, so a repeat check is one comparison, not a JSON parse.
+    private var rawSeen: String? = null
+    private var listSeen: List<Thought> = emptyList()
+
+    private fun thoughts(): List<Thought> {
+        val raw = prefs?.getString("thoughts", null)
+        if (raw != rawSeen) {
+            rawSeen = raw
+            listSeen = Thoughts.decode(raw)
+        }
+        return listSeen
+    }
+
     /** The task timer running right now, read from the saved list so it works with the page closed. */
-    private fun session(now: Long): FocusSession? =
-        Focus.current(Thoughts.decode(prefs?.getString("thoughts", null)), now)
+    private fun session(now: Long): FocusSession? = Focus.current(thoughts(), now)
 
-    fun cover(pkg: String, now: Long = System.currentTimeMillis()): Cover? =
-        Blocking.cover(pkg, now, own, distracting, until, session(now), grants)
+    /** Null at once for any app that could never be covered, without touching the saved list at all. */
+    fun cover(pkg: String, now: Long = System.currentTimeMillis()): Cover? {
+        if (!Blocking.coverable(pkg, own, distracting)) return null
+        return Blocking.cover(pkg, now, own, distracting, until, session(now), grants)
+    }
 
-    fun nextChange(pkg: String, now: Long = System.currentTimeMillis()): Long? =
-        Blocking.nextChange(pkg, now, until, session(now), grants)
+    /**
+     * Only an app that can be covered has anything due: for any other, no end of a block or timer changes what
+     * is shown, so nothing is scheduled and the service sleeps until the next app opens.
+     */
+    fun nextChange(pkg: String, now: Long = System.currentTimeMillis()): Long? {
+        if (!Blocking.coverable(pkg, own, distracting)) return null
+        return Blocking.nextChange(pkg, now, until, session(now), grants)
+    }
 }
 
 /** The system switches Still needs, how to see whether each one is on, and where to go to turn it on. */

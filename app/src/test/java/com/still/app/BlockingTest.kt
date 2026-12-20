@@ -57,6 +57,24 @@ class BlockingTest {
         for (p in all) assertNull(p, cover(pkg = p, distracting = all, session = session))
     }
 
+    // The accessibility service stops at coverable(): for everything else it reads and schedules nothing.
+    @Test fun onlyAFlaggedAppThatIsNotAWayOutIsCoverable() {
+        assertTrue(Blocking.coverable("com.insta", own, bad))
+        assertFalse(Blocking.coverable("com.notes", own, bad))
+        assertFalse(Blocking.coverable("com.insta", own, emptySet()))
+        val ways = setOf(own, "com.android.settings", "com.android.systemui", "com.android.phone")
+        for (p in ways) assertFalse(p, Blocking.coverable(p, own, ways))
+    }
+
+    @Test fun coverableIsExactlyWhenACoverCanExist() {
+        val everything = listOf("com.insta", "com.video", "com.notes", own, "com.android.settings", "android")
+        val flagged = bad + own + "com.android.settings" + "android"
+        for (p in everything) {
+            val any = cover(pkg = p, session = session, distracting = flagged) != null
+            assertEquals(p, any, Blocking.coverable(p, own, flagged))
+        }
+    }
+
     // ---- the way in ---------------------------------------------------------------------------
 
     @Test fun aWayInLastsTenMinutesThenTheCoverReturns() {

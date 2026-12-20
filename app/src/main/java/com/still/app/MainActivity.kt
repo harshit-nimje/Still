@@ -23,11 +23,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Feel.inForeground = true
+        Feel.warm() // the sounds are freed whenever the page is out of sight
         Notifier.clearAll(this)
     }
 
     override fun onStop() {
         Feel.inForeground = false
+        Feel.trimSoon() // with the page closed, only the accessibility service may still be alive: hold nothing
         super.onStop()
     }
 }
