@@ -87,6 +87,10 @@ object Blocker {
         return Blocking.cover(pkg, now, own, distracting, until, session(now), grants)
     }
 
+    /** Whether a flagged app could be covered right now. The saved list is read only when no block is running. */
+    fun enforcing(now: Long = System.currentTimeMillis()): Boolean =
+        Blocking.enforcing(distracting, until, if (now < until) null else session(now), now)
+
     /**
      * Only an app that can be covered has anything due: for any other, no end of a block or timer changes what
      * is shown, so nothing is scheduled and the service sleeps until the next app opens.

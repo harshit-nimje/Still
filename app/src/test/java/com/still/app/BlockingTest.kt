@@ -75,6 +75,21 @@ class BlockingTest {
         }
     }
 
+    // The safety net runs only while this is true.
+    @Test fun nothingIsEnforcedWithoutAFlaggedAppAndABlockOrATimer() {
+        val now = t0 + min
+        assertFalse(Blocking.enforcing(emptySet(), t0 + 30 * min, session, now))
+        assertFalse(Blocking.enforcing(bad, 0L, null, now))
+        assertTrue(Blocking.enforcing(bad, t0 + 30 * min, null, now))
+        assertTrue(Blocking.enforcing(bad, 0L, session, now))
+    }
+
+    @Test fun enforcementEndsWithTheBlockAndTheTimer() {
+        assertFalse(Blocking.enforcing(bad, t0 + 30 * min, null, t0 + 31 * min))
+        assertFalse(Blocking.enforcing(bad, 0L, session, t0 + 26 * min))
+        assertTrue(Blocking.enforcing(bad, t0 + 30 * min, session, t0 + 26 * min))
+    }
+
     // ---- the way in ---------------------------------------------------------------------------
 
     @Test fun aWayInLastsTenMinutesThenTheCoverReturns() {

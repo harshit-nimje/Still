@@ -32,7 +32,7 @@ the updates for you.
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
-adb install -r Still-1.6.2.apk
+adb install -r Still-1.7.0.apk
 ```
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over
@@ -129,8 +129,13 @@ Swipe left on the empty space at the bottom (swipe right on empty space, or Back
 
 **Light enough to leave on.** The accessibility service does nothing until an app opens, and then very little:
 
-- It subscribes to one event, a window changing, and never reads the screen. No polling, no timers, no wake locks,
-  no foreground service. With nothing to cover it sleeps until the next app opens.
+- It subscribes to one event, a window changing, and never reads the screen. No wake locks, no foreground service.
+  With nothing to cover it sleeps until the next app opens.
+- The safety net that asks the system what is in front (for window changes Android never announces) is not a clock
+  that always runs. It starts only while an app is flagged **and** a block or a task timer is running, only with the
+  screen on, and only with usage access. Starting a block or a timer, or flagging an app, starts it at once; the
+  first tick that finds nothing left to enforce, or the screen going off, ends it. With none of that, it does not
+  poll at all.
 - For any app you have not flagged, which is nearly all of them, it stops at one set lookup: it does not read your
   list, parse anything or schedule a recheck. For a flagged app your saved list is parsed only if it has changed
   since the last look.

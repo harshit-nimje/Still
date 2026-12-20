@@ -1,10 +1,15 @@
 package com.still.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewGroup
@@ -13,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -36,6 +42,99 @@ class BlockerService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val recheck = Runnable { evaluate() }
+
+    /**
+     * The safety net. The accessibility callback is the fast path, but it only fires when a window change is
+     * announced, and one can be missed or swallowed: a window that comes up without an event, an app resumed
+     * from recents in a way that never reaches us, an overlay torn down by something else. This asks the system
+     * outright and puts the cover back if the answer is a covered app with no cover on it.
+     *
+     * It is not a clock that always runs. It runs only while there is something to enforce (a flagged app, and a
+     * block or a task timer running), only while the screen is on, and only with usage access to ask with. The
+     * tick that finds any of those gone ends it, and [arm] starts it again the moment one comes back. With
+     * nothing to enforce, the service does nothing between app switches.
+     */
+    private var watching = false
+    private val watch = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            if (!shouldWatch(now)) {
+                watching = false
+                // Whatever ended the watch also ends any cover: make sure it comes down.
+                if (window != null) evaluate()
+                return
+            }
+            val pkg = Screen.foreground(this@BlockerService, now)
+            if (pkg != null) {
+                if (pkg != current) {
+                    current = pkg
+                    evaluate()
+                } else {
+                    // Same app as last tick: the cover may have been taken down under us. Put it back
+                    // (show() does nothing while the cover is still attached).
+                    Blocker.cover(pkg, now)?.let { show(pkg, it) }
+                }
+            }
+            // Look often while a cover is up or a covered app is in front, seldom otherwise: a poll is not free.
+            val close = window != null || current?.let { Blocker.cover(it, now) } != null
+            handler.postDelayed(this, if (close) WATCH_FAST_MS else WATCH_SLOW_MS)
+        }
+    }
+
+    private fun shouldWatch(now: Long): Boolean =
+        Blocker.enforcing(now) && getSystemService(PowerManager::class.java)?.isInteractive != false
+
+    /** Starts the safety net if it is needed and not already running. Cheap enough to call on every event. */
+    private fun arm() {
+        if (watching) return
+        if (!shouldWatch(System.currentTimeMillis()) || !Screen.hasAccess(this)) return
+        watching = true
+        handler.removeCallbacks(watch)
+        handler.postDelayed(watch, WATCH_FAST_MS)
+    }
+
+    // The two things that can start the watch with no app switch to announce them: a block or a timer begins, or an
+    // app is flagged (all written to the saved list), and the screen coming back on. Held in fields because
+    // SharedPreferences keeps its listeners weakly. Neither costs anything while nothing happens.
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "thoughts" || key == "bkUntil" || key == "bkBad") arm()
+    }
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                handler.removeCallbacks(watch)
+                watching = false
+            } else {
+                // Awake again: look once, in case something ended while the screen was off, then arm.
+                evaluate()
+                arm()
+            }
+        }
+    }
+    private var hooked = false
+
+    private fun hook() {
+        if (hooked) return
+        hooked = true
+        getSharedPreferences("still", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsListener)
+        ContextCompat.registerReceiver(
+            this,
+            screen,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    private fun unhook() {
+        if (!hooked) return
+        hooked = false
+        runCatching { getSharedPreferences("still", Context.MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefsListener) }
+        runCatching { unregisterReceiver(screen) }
+    }
+
     private var current: String? = null
     private var window: CoverWindow? = null
     private var shownFor: String? = null
@@ -54,6 +153,8 @@ class BlockerService : AccessibilityService() {
         Blocker.init(application)
         // The two switches only. The sounds are loaded when the pause screen comes up and freed after it.
         Feel.init(this, warm = false)
+        hook()
+        arm()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -83,8 +184,10 @@ class BlockerService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Nothing of this service is left running or held: no cover, no timer, no remembered answers, no sounds. */
+    /** Nothing of this service is left running or held: no cover, no timers, no listeners, no memo, no sounds. */
     private fun teardown() {
+        unhook()
+        watching = false
         hide()
         handler.removeCallbacksAndMessages(null)
         keyboards.clear()
@@ -115,10 +218,12 @@ class BlockerService : AccessibilityService() {
         // Wake up when something is due to change (a block or timer ends, a way in runs out), and at least every
         // few minutes in case the clock moved.
         Blocker.nextChange(pkg, now)?.let { handler.postDelayed(recheck, (it - now + 100).coerceIn(300L, 5 * 60_000L)) }
+        arm()
     }
 
     private fun show(pkg: String, cover: Cover) {
-        if (shownFor == pkg && window != null) return
+        // A window that is no longer attached was taken away from outside: it does not count as shown.
+        if (shownFor == pkg && window?.attached() == true) return
         val canDraw = android.provider.Settings.canDrawOverlays(this)
         hide(freeSounds = !canDraw) // another cover follows at once: keep the sounds for it
         if (!canDraw) return
@@ -181,6 +286,10 @@ class BlockerService : AccessibilityService() {
     private companion object {
         val TRANSIENT = setOf("com.android.systemui")
         const val KEYBOARD_MEMORY_MS = 30 * 60_000L
+
+        /** Half a second while a cover is up or a covered app is in front; two and a half otherwise. */
+        const val WATCH_FAST_MS = 500L
+        const val WATCH_SLOW_MS = 2500L
     }
 }
 
@@ -232,6 +341,9 @@ internal class CoverWindow(
         frame = f
         f.requestFocus()
     }
+
+    /** Still on screen? A window removed by the system or by another app is not. */
+    fun attached(): Boolean = frame?.isAttachedToWindow == true
 
     fun remove() {
         frame?.let { runCatching { wm.removeViewImmediate(it) } }

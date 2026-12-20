@@ -63,6 +63,14 @@ object Blocking {
     fun coverable(pkg: String, own: String, distracting: Set<String>): Boolean =
         pkg in distracting && !neverBlock(pkg, own)
 
+    /**
+     * Whether anything could be kept off right now: some app is flagged, and a block or a task timer is running.
+     * When this is false there is nothing to enforce, so the service's safety net has nothing to watch for and
+     * does not run at all.
+     */
+    fun enforcing(distracting: Set<String>, manualUntil: Long, session: FocusSession?, now: Long): Boolean =
+        distracting.isNotEmpty() && (now < manualUntil || session?.active(now) == true)
+
     fun flagOf(pkg: String, distracting: Set<String>, useful: Set<String>): Flag = when {
         pkg in distracting -> Flag.DISTRACTING
         pkg in useful -> Flag.USEFUL
