@@ -9,3 +9,8 @@ local.properties
 *.keystore
 hs_err_pid*.log
 .DS_Store
+
+# release signing (see docs/SIGNING.md)
+keystore.properties
+release.keystore
+*.b64

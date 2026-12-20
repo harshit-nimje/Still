@@ -1,8 +1,27 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// ---- release signing -----------------------------------------------------------------------------
+// The keystore never lives in this repo. Two ways in, both git-ignored:
+//   * keystore.properties next to this file (storeFile, storePassword, keyAlias, keyPassword), or
+//   * environment variables, which is how CI does it: STILL_KEYSTORE, STILL_KEYSTORE_PASSWORD,
+//     STILL_KEY_ALIAS, STILL_KEY_PASSWORD.
+// With neither, release falls back to the debug key, so a fresh clone and pull requests still build.
+val keyProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun signingValue(prop: String, env: String): String? =
+    keyProps.getProperty(prop)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val releaseStore = signingValue("storeFile", "STILL_KEYSTORE")?.let { rootProject.file(it) }
+val hasReleaseKey = releaseStore?.exists() == true
 
 android {
     namespace = "com.still.app"
@@ -12,8 +31,19 @@ android {
         applicationId = "com.still.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.5.1"
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = releaseStore
+                storePassword = signingValue("storePassword", "STILL_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "STILL_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "STILL_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -21,8 +51,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the APK installs without setting up a keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            // The permanent key when it is there, the debug key otherwise (a fresh clone, a pull request).
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
