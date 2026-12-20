@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontWeight
 import com.still.app.R
 
@@ -45,6 +46,9 @@ val Soft = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 object Type {
     private val cache = HashMap<Int, FontFamily>()
 
+    // 1.2.0 — variable-font settings are still an experimental text API in Compose 1.7; the Fraunces drop
+    // needs them (SOFT/WONK/opsz), and without the opt-in this file does not compile.
+    @OptIn(ExperimentalTextApi::class)
     fun serif(weight: Int, italic: Boolean = false): FontFamily =
         cache.getOrPut(weight * 2 + if (italic) 1 else 0) {
             val settings = FontVariation.Settings(
