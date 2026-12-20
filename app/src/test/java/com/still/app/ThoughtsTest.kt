@@ -46,7 +46,7 @@ class ThoughtsTest {
         assertEquals("0:00", clock(0))
         assertEquals("0:01", clock(1))          // rounded up: the last second is still a second
         assertEquals("0:01", clock(999))
-        assertEquals("0:02", clock(1_000))
+        assertEquals("0:01", clock(1_000))   // a whole second, not a second and a bit
         assertEquals("1:00", clock(60_000))
         assertEquals("25:00", clock(25 * 60_000L))
         assertEquals("1:00:00", clock(3_600_000))
