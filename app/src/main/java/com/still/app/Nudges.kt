@@ -88,10 +88,13 @@ object Nudges {
         "“%s”. Before the day gets away.",
     )
 
-    private val HABIT_HELD = listOf(
-        "“%s”: %d days. Keep it.",
-        "Day %d of “%s”.",
-    )
+    /**
+     * The held lines say the name and the number in different orders, so they are built rather than formatted: one
+     * format string per line would need its arguments in a different order from the other, and passing them the
+     * same way round to both throws instead of printing.
+     */
+    private fun heldLine(name: String, days: Int, rnd: Random): String =
+        if (rnd.nextBoolean()) "“$name”: $days days. Keep it." else "Day $days of “$name”."
 
     private fun <T> List<T>.pick(r: Random): T = this[r.nextInt(size)]
 
@@ -122,7 +125,7 @@ object Nudges {
             val holding = habits.filter { it.kind == HabitKind.QUIT && today >= it.created && today !in it.days }
             if (holding.isNotEmpty()) {
                 val h = holding[rnd.nextInt(holding.size)]
-                return HABIT_HELD.pick(rnd).format(h.name, Habits.streak(h, today)) to ""
+                return heldLine(h.name, Habits.streak(h, today), rnd) to ""
             }
             return if (done > 0) null else EMPTY.pick(rnd) to ""
         }
