@@ -12,13 +12,25 @@ dependencies — Jetpack Compose and Kotlin, and nothing else.
 
 ## Screenshots
 
-| Today | The dial: minutes and weight | Settings |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/01-today.png" width="240"> | <img src="docs/screenshots/02-timer-dial.png" width="240"> | <img src="docs/screenshots/03-settings.png" width="240"> |
+**Today, and the dial.** The page is one day. Hold a task and slide sideways to set its minutes, up and down for
+its weight; every step clicks.
 
-| First run: the goal | First run: how long |
+| Today | The dial | Settings |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-today.png" width="240"> | <img src="docs/screenshots/02-dial.png" width="240"> | <img src="docs/screenshots/03-settings.png" width="240"> |
+
+**The other two pages, behind the dock.** Habits: things to build, things to quit, one streak each. Insights:
+screen time, the week, top apps, and what is being kept off.
+
+| Habits | Insights |
 |:---:|:---:|
-| <img src="docs/screenshots/04-onboarding-goal.png" width="240"> | <img src="docs/screenshots/05-onboarding-days.png" width="240"> |
+| <img src="docs/screenshots/04-habits.png" width="240"> | <img src="docs/screenshots/05-insights.png" width="240"> |
+
+**The same page in daylight.** Light, dark, or whatever the phone is doing.
+
+| Today | Habits | Insights |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/06-today-light.png" width="240"> | <img src="docs/screenshots/07-habits-light.png" width="240"> | <img src="docs/screenshots/08-insights-light.png" width="240"> |
 
 ## Install
 

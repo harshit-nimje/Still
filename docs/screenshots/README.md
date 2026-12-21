@@ -1,26 +1,18 @@
 # Screenshots
 
-The images the README uses, and the Play listing will. They are 1260 × 2800 phone shots, dark theme, taken on a
-real device; the README scales them down, Play takes them as they are.
+The images the README uses, and the Play listing will. 1260 × 2800 phone shots on a real device: five in the dark
+theme, three in the light one.
 
 | File | Screen |
 | --- | --- |
-| `01-today.png` | Today: the list, a running timer, the goal line at 1/30, one task set aside. |
-| `02-timer-dial.png` | Shaping a task: the minutes ruler and the weight dots. |
+| `01-today.png` | Today: the goal line at 2/14, three tasks, one set aside, the dock. |
+| `02-dial.png` | Shaping a task: the minutes ruler and the weight dots. |
 | `03-settings.png` | The settings sheet: look, feel, nudges and their window, goal. |
-| `04-onboarding-goal.png` | First run: "What is your goal?" |
-| `05-onboarding-days.png` | First run: "How long until achieved?" |
-
-## Still wanted, for the Play listing
-
-Play wants at least 2 phone shots; five are enough to ship. These would round it out:
-
-| File | Screen |
-| --- | --- |
-| `06-writing.png` | Writing a thought, keyboard up, a half-typed line. |
-| `07-morning.png` | The morning page: yesterday's leftovers with "from past you". |
-| `08-checkin.png` | A check-in on the lock screen, text hidden as it is by default. |
-| `09-today-light.png` | Today in the light theme, to show the theme switch. |
+| `04-habits.png` | Habits: 3 of 5 today, build and quit, streaks, a slip. |
+| `05-insights.png` | Insights: screen time, the week, top apps, one flagged each way. |
+| `06-today-light.png` | Today, light theme, a timer running. |
+| `07-habits-light.png` | Habits, light theme. |
+| `08-insights-light.png` | Insights, light theme. |
 
 ## How to take them
 
