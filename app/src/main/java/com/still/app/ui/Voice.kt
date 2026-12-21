@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
+/*
  * The app's one way of saying something small: a faint italic line, and a heading for a group of them.
  *
  * Four pages used to carry their own copy of these two, which is how the sheet ended up with a 28dp heading
