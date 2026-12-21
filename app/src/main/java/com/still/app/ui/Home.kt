@@ -240,8 +240,9 @@ fun HomeScreen(
             }
             .systemBarsPadding()
             .imePadding()
-            // Swipe up on the empty space at the bottom to open settings. It watches without consuming, so nothing
-            // else on the page loses a gesture to it, and the list never scrolls, so nothing competes.
+            // Swipe up on the empty space at the bottom to open settings. It watches at the Initial pass so it sees
+            // the gesture before the page does, and consumes only once it has fired -- otherwise the same finger
+            // also counted as a tap on empty space and opened the keyboard behind the sheet.
             .pointerInput(Unit) {
                 val trigger = 72.dp.toPx()
                 awaitEachGesture {
@@ -260,6 +261,8 @@ fun HomeScreen(
                             Feel.holdStart(view)
                             curSettings()
                         }
+                        // Once settings are open, this gesture belongs to nobody else.
+                        if (fired) c.consume()
                         if (!c.pressed) break
                     }
                 }
