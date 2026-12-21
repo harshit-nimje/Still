@@ -194,6 +194,25 @@ fun InsightsPage(onClose: () -> Unit) {
                 )
             }
 
+            // ---- block ----------------------------------------------------------------------
+            // Above the app list, because blocking is the thing you come here to do and the list is what you read
+            // while you decide.
+            SectionLabel("block")
+            BlockRow(
+                ready = ready,
+                hasApps = Blocker.distracting.isNotEmpty(),
+                nowMs = nowMs,
+                onNote = { note = it },
+            )
+            AnimatedVisibility(visible = note != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(400))) {
+                Quiet(note.orEmpty(), top = 2)
+            }
+            Quiet(
+                if (Blocker.distracting.isEmpty()) "Swipe an app left, below, to flag it as distracting."
+                else "Tap to block an hour. Hold and slide to choose. To end it: slide to no block, and keep holding.",
+                top = 8,
+            )
+
             // ---- top apps -------------------------------------------------------------------
             if (usageOk) {
                 SectionLabel("top apps")
@@ -207,22 +226,6 @@ fun InsightsPage(onClose: () -> Unit) {
                         Quiet("Swipe right if it helps you, left if it steals your time. Hold a flagged one for ten seconds to take it off.", top = 18)
                     }
                 }
-            }
-
-            // ---- block ----------------------------------------------------------------------
-            SectionLabel("block")
-            Line(
-                "distracting apps", "${Blocker.distracting.size}",
-                note = "covered whenever a task timer runs, and while you block",
-            )
-            BlockRow(
-                ready = ready,
-                hasApps = Blocker.distracting.isNotEmpty(),
-                nowMs = nowMs,
-                onNote = { note = it },
-            )
-            AnimatedVisibility(visible = note != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(400))) {
-                Quiet(note.orEmpty(), top = 2)
             }
 
             // ---- access ---------------------------------------------------------------------
@@ -485,10 +488,41 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
     var stepIdx by remember { mutableIntStateOf(Blocking.DEFAULT_BLOCK_STEP) }
     val remaining = (Blocker.until - nowMs).coerceAtLeast(0L)
     val active = remaining > 0L
+    val curActive by rememberUpdatedState(active)
+
+    // Ending a block is the one thing on this page that makes the phone easier to pick up, so it costs a hold:
+    // thirty seconds on the "no block" step, without lifting. Starting one costs a tap.
+    val hold = rememberHold(
+        limitMs = Blocking.UNBLOCK_HOLD_MS,
+        clickEveryMs = 5_000L,
+        onConfirmed = {
+            Blocker.endBlock()
+            Feel.released(view)
+        },
+        onClick = { Feel.dial(view) },
+    )
+
+    val begin = { minutes: Int ->
+        when {
+            minutes <= 0 -> Unit
+            !curReady -> curNote("Allow display over apps and accessibility first.")
+            !curHasApps -> curNote("Swipe an app left to flag it as distracting first.")
+            else -> {
+                Feel.begin(view)
+                Blocker.block(minutes)
+            }
+        }
+    }
 
     Column(
         Modifier
             .fillMaxWidth()
+            // Tap is the easy way in: an hour, one finger, no gesture to learn.
+            .clickable(remember { MutableInteractionSource() }, null) {
+                if (!curActive) begin(Blocking.BLOCK_STEPS[Blocking.DEFAULT_BLOCK_STEP])
+            }
+            // Not keyed on `active`: a block that ends under a held finger would tear the gesture down and leave
+            // the ruler open. The callbacks read the current value instead.
             .pointerInput(Unit) {
                 var ax = 0f
                 val stepPx = 30.dp.toPx()
@@ -508,23 +542,22 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
                             stepIdx = s
                             Feel.rulerStep(view, s)
                         }
+                        // The zero step is the way out, and it is held rather than slid into.
+                        if (curActive && stepIdx == 0) {
+                            if (!hold.holding) hold.begin()
+                        } else if (hold.holding) {
+                            hold.end()
+                        }
                     },
                     onDragEnd = {
                         shaping = false
-                        val minutes = Blocking.BLOCK_STEPS[stepIdx]
-                        when {
-                            // Zero is the way out: a block you cannot end is a trap, not a decision.
-                            minutes == 0 && active -> { Blocker.endBlock(); Feel.released(view) }
-                            minutes == 0 -> Unit
-                            !curReady -> curNote("Allow display over apps and accessibility first.")
-                            !curHasApps -> curNote("Swipe an app left to flag it as distracting first.")
-                            else -> {
-                                Feel.shaped(view)
-                                Blocker.block(minutes)
-                            }
-                        }
+                        hold.end()
+                        begin(Blocking.BLOCK_STEPS[stepIdx])
                     },
-                    onDragCancel = { shaping = false },
+                    onDragCancel = {
+                        shaping = false
+                        hold.end()
+                    },
                 )
             }
             .padding(vertical = 13.dp)
@@ -538,8 +571,12 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (active) clock(remaining) else "hold, then slide",
-                color = p.accent,
+                when {
+                    hold.holding -> "${Blocking.holdSecondsLeft(hold.elapsedMs)}"
+                    active -> clock(remaining)
+                    else -> "tap"
+                },
+                color = if (hold.holding) p.ember else p.accent,
                 fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 20.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
@@ -549,20 +586,22 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
             enter = fadeIn(tween(350)) + expandVertically(spring(dampingRatio = 1f, stiffness = 200f)),
             exit = fadeOut(tween(300)) + shrinkVertically(spring(dampingRatio = 1f, stiffness = 260f)),
         ) {
-            BlockRuler(stepIdx)
+            BlockRuler(stepIdx, ending = active && stepIdx == 0)
         }
     }
 }
 
 /** The task ruler's sibling: ticks slide under the finger and the big number says how long. */
+/** The task ruler's sibling: ticks slide under the finger and the big number says how long. */
 @Composable
-private fun BlockRuler(stepIdx: Int) {
+private fun BlockRuler(stepIdx: Int, ending: Boolean = false) {
     val p = LocalPalette.current
     Ruler(Blocking.BLOCK_STEPS, stepIdx, height = 104.dp) { i ->
         val minutes = Blocking.BLOCK_STEPS[i]
         if (minutes == 0) {
             Text(
-                "no block", color = p.ink.copy(alpha = .5f),
+                if (ending) "hold to end" else "no block",
+                color = if (ending) p.ember.copy(alpha = .85f) else p.ink.copy(alpha = .5f),
                 fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 26.sp,
             )
         } else {
