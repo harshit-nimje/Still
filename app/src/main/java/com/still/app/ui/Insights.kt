@@ -112,15 +112,16 @@ fun InsightsPage(onClose: () -> Unit) {
     val ready = remember(tick) { Access.ready(ctx) }
 
     // Starts on the last read rather than on nothing, so coming back to the page lands on the numbers instead of
-    // blinking through an empty one. The fresh read replaces it in place, and is skipped entirely when the warm
-    // copy is only a few seconds old, so flipping between pages costs nothing.
-    val usage by produceState(Warm.today(), tick, usageOk) {
+    // blinking through an empty one. The last read is on disk too, so a process Android reclaimed still opens on
+    // numbers. It re-reads when the read goes stale or a flag change invalidates it -- and never blanks first:
+    // whatever is on screen stays there until the new read lands.
+    val usage by produceState(Warm.today(), usageOk, Warm.at) {
         if (!usageOk) {
             Warm.clear()
             value = null
             return@produceState
         }
-        value = Warm.today()
+        value = Warm.today() ?: value
         if (Warm.recent()) return@produceState
         val fresh = withContext(Dispatchers.IO) {
             runCatching { Screen.load(ctx, Blocker.distracting + Blocker.useful) }.getOrNull()
@@ -357,7 +358,6 @@ private fun AppRow(use: AppUse, most: Long) {
             Feel.select(view, false)
         },
     )
-    val unflagFrac = Blocking.unflagFraction(hold.elapsedMs)
     val reveal = swipe.reveal
     val tone by animateColorAsState(
         when (flag) {
@@ -458,8 +458,10 @@ private fun AppRow(use: AppUse, most: Long) {
                     .drawBehind {
                         drawRect(p.ink.copy(alpha = 0.07f))
                         // While a finger is held on a flagged row, this line is the hold: it fills as the flag is
-                        // about to come off, so the friction is something you can see.
-                        val f = if (unflagFrac > 0f) unflagFrac else (use.ms.toFloat() / most).coerceIn(0f, 1f)
+                        // about to come off. Read in the draw scope, so a held finger redraws the line instead of
+                        // recomposing the row sixty times a second.
+                        val held = Blocking.unflagFraction(hold.elapsedMs)
+                        val f = if (held > 0f) held else (use.ms.toFloat() / most).coerceIn(0f, 1f)
                         drawRect(tone, size = Size(size.width * f, size.height))
                     }
             )

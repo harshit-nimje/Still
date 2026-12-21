@@ -1,12 +1,19 @@
 package com.still.app
 
 import android.app.AppOpsManager
+import android.app.Application
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Process
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -14,26 +21,55 @@ import java.time.ZoneId
 data class Usage(val day: Long, val today: Long, val week: List<Long>, val apps: List<AppUse>)
 
 /**
- * The last read, kept warm. Reading a week of events is not expensive, but it is not instant either: a page that
- * is left and come back to used to blank and then fill, which reads as a fault rather than as data. This holds
- * what was read, so the page opens on the numbers it had and quietly replaces them a moment later.
+ * The last read, kept warm and kept on disk. Reading a week of events is not expensive, but it is not instant
+ * either: a page that is left and come back to used to blank and then fill, which reads as a fault rather than as
+ * data. Worse, the read lived only in memory, so a process that Android reclaimed started from nothing and the
+ * numbers had to be fetched again from scratch.
+ *
+ * Now the page opens on the numbers it had -- even after the process has been killed -- and quietly replaces them.
  */
 object Warm {
+    /** How long a read is good for. Screen time is a summary, not a live counter; a few minutes is a rounding. */
+    const val STALE_MS = 5 * 60_000L
+
+    private const val KEY = "usage"
+
     @Volatile
     var usage: Usage? = null
         private set
-    @Volatile
-    var at: Long = 0L
+
+    /** When [usage] was read. Snapshot state, so invalidating it re-runs the page's read. */
+    var at by mutableLongStateOf(0L)
         private set
+
+    private var prefs: SharedPreferences? = null
+
+    /** Load the last read from disk, so a cold start opens on numbers instead of on nothing. */
+    fun init(app: Application) {
+        val p = app.getSharedPreferences("still", Context.MODE_PRIVATE)
+        prefs = p
+        if (usage == null) usage = decode(p.getString(KEY, null))
+    }
 
     fun keep(u: Usage, now: Long = System.currentTimeMillis()) {
         usage = u
         at = now
+        prefs?.edit()?.putString(KEY, encode(u))?.apply()
     }
 
+    /**
+     * The read is out of date but still worth showing. A flag change alters which apps are listed, so the page has
+     * to read again -- but it keeps the numbers it has on screen while it does, instead of blinking to nothing.
+     */
+    fun invalidate() {
+        at = 0L
+    }
+
+    /** Nothing to show: usage access is gone, or what we had was never ours to keep. */
     fun clear() {
         usage = null
         at = 0L
+        prefs?.edit()?.remove(KEY)?.apply()
     }
 
     /**
@@ -42,9 +78,43 @@ object Warm {
      */
     fun today(): Usage? = usage?.takeIf { it.day == LocalDate.now().toEpochDay() }
 
-    /** Still worth showing without a fresh read? Short, so the numbers are never stale by more than a moment. */
-    fun recent(now: Long = System.currentTimeMillis(), within: Long = 30_000L): Boolean =
+    /** Still worth showing without a fresh read? */
+    fun recent(now: Long = System.currentTimeMillis(), within: Long = STALE_MS): Boolean =
         today() != null && now - at < within
+
+    // ---- on disk: never throws, a bad blob is "nothing" -----------------------------------------
+
+    private fun encode(u: Usage): String {
+        val apps = JSONArray()
+        u.apps.forEach { a -> apps.put(JSONObject().put("p", a.pkg).put("l", a.label).put("ms", a.ms)) }
+        return JSONObject()
+            .put("day", u.day).put("today", u.today)
+            .put("week", JSONArray(u.week))
+            .put("apps", apps)
+            .toString()
+    }
+
+    private fun decode(json: String?): Usage? {
+        if (json.isNullOrBlank()) return null
+        return runCatching {
+            val o = JSONObject(json)
+            val week = o.optJSONArray("week") ?: return@runCatching null
+            val apps = o.optJSONArray("apps") ?: JSONArray()
+            Usage(
+                day = o.optLong("day", 0L),
+                today = o.optLong("today", 0L),
+                week = buildList { for (i in 0 until week.length()) add(week.optLong(i, 0L)) },
+                apps = buildList {
+                    for (i in 0 until apps.length()) {
+                        val a = apps.optJSONObject(i) ?: continue
+                        val pkg = a.optString("p", "")
+                        if (pkg.isBlank()) continue
+                        add(AppUse(pkg, a.optString("l", pkg), a.optLong("ms", 0L)))
+                    }
+                },
+            )
+        }.getOrNull()
+    }
 }
 
 /** Reads screen time from the system. The maths is in [ScreenTime]; this only gathers events and names. */
