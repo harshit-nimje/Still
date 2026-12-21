@@ -1,11 +1,11 @@
 package com.still.app
 
 /**
- * Groundwork for focus mode (the next update). Nothing here watches your phone yet; this is the part that
- * does not depend on how distraction gets detected, so that part can land without touching anything else.
+ * What focus mode is built on. Nothing here watches your phone yet; this is the part that does not depend on
+ * how distraction gets detected, so that part can land without touching anything else.
  *
- * Today a focus session is simply the thought you are holding while its timer runs. Focus mode will watch
- * for distracting apps during it, and call [Notifier.nudge] when [NudgePolicy] says a nudge is fair.
+ * Today a focus session is simply the thought you are holding while its timer runs. [NudgePolicy] is the
+ * decision half of what the update will do with it, and [nudgeLine] is what it will say.
  */
 data class FocusSession(val thoughtId: Long, val text: String, val startedAt: Long, val endsAt: Long) {
     fun active(now: Long) = now in startedAt until endsAt
@@ -53,19 +53,5 @@ class NudgePolicy(
         if (lastNudgeAt > 0 && now - lastNudgeAt < cooldownMs) return false
         if (s.endsAt - now < quietTailMs) return false
         return true
-    }
-}
-
-/**
- * The seam the focus update plugs into. An implementation watches for distracting apps while [start]ed and
- * reports each landing; [Noop] is what ships until then.
- */
-interface DistractionMonitor {
-    fun start(session: FocusSession, onDistracted: (pkg: String) -> Unit)
-    fun stop()
-
-    object Noop : DistractionMonitor {
-        override fun start(session: FocusSession, onDistracted: (pkg: String) -> Unit) {}
-        override fun stop() {}
     }
 }

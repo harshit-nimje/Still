@@ -1,19 +1,13 @@
 package com.still.app.ui
 
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -40,9 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,12 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -84,18 +70,14 @@ import com.still.app.Flag
 import com.still.app.Screen
 import com.still.app.Warm
 import com.still.app.ScreenTime
-import com.still.app.Usage
 import com.still.app.clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle as DateStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -127,18 +109,18 @@ fun InsightsPage(onClose: () -> Unit) {
     val overlayOk = remember(tick) { Access.overlay(ctx) }
     val a11yOk = remember(tick) { Access.accessibility(ctx) }
     val adminOk = remember(tick) { Access.admin(ctx) }
-    val ready = overlayOk && a11yOk
+    val ready = remember(tick) { Access.ready(ctx) }
 
     // Starts on the last read rather than on nothing, so coming back to the page lands on the numbers instead of
     // blinking through an empty one. The fresh read replaces it in place, and is skipped entirely when the warm
     // copy is only a few seconds old, so flipping between pages costs nothing.
-    val usage by produceState(Warm.usage, tick, usageOk) {
+    val usage by produceState(Warm.today(), tick, usageOk) {
         if (!usageOk) {
             Warm.clear()
             value = null
             return@produceState
         }
-        value = Warm.usage
+        value = Warm.today()
         if (Warm.recent()) return@produceState
         val fresh = withContext(Dispatchers.IO) {
             runCatching { Screen.load(ctx, Blocker.distracting + Blocker.useful) }.getOrNull()
@@ -363,17 +345,20 @@ private fun AppRow(use: AppUse, most: Long) {
     val p = LocalPalette.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val threshold = with(LocalDensity.current) { 84.dp.toPx() }
+    val swipe = rememberSwipe(84.dp)
     val flag = Blocker.flagOf(use.pkg)
     val curFlag by rememberUpdatedState(flag)
 
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var armed by remember { mutableIntStateOf(0) }
-    // How far a held finger is through the ten seconds that take a distracting flag off. Zero means no hold.
-    var unflagFrac by remember { mutableFloatStateOf(0f) }
-    var holdAt by remember { mutableLongStateOf(0L) }
-    var holdDown by remember { mutableStateOf(false) }
-    val reveal = (abs(offsetX) / threshold).coerceIn(0f, 1f)
+    // Ten seconds of a finger held still, to take a distracting flag off. The count is in Hold.kt.
+    val hold = rememberHold(
+        limitMs = Blocking.UNFLAG_MS,
+        onConfirmed = {
+            Blocker.flag(use.pkg, Flag.NONE)
+            Feel.select(view, false)
+        },
+    )
+    val unflagFrac = Blocking.unflagFraction(hold.elapsedMs)
+    val reveal = swipe.reveal
     val tone by animateColorAsState(
         when (flag) {
             Flag.DISTRACTING -> p.ember
@@ -383,43 +368,15 @@ private fun AppRow(use: AppUse, most: Long) {
         tween(400), label = "tone",
     )
 
-    // Frames, not pointer events: a finger held still sends nothing to move, and a bar that only advanced on a
-    // twitch stuttered and could never finish. The flag comes off here, and only while [holdDown] is true.
-    LaunchedEffect(holdAt) {
-        if (holdAt == 0L) {
-            unflagFrac = 0f
-            return@LaunchedEffect
-        }
-        while (true) {
-            val held = SystemClock.elapsedRealtime() - holdAt
-            if (!holdDown) break
-            unflagFrac = Blocking.unflagFraction(held)
-            if (held >= Blocking.UNFLAG_MS) {
-                holdDown = false
-                holdAt = 0L
-                unflagFrac = 0f
-                Blocker.flag(use.pkg, Flag.NONE)
-                Feel.select(view, false)
-                return@LaunchedEffect
-            }
-            withFrameNanos { }
-        }
-        unflagFrac = 0f
-    }
-
-    suspend fun settle() {
-        animate(offsetX, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { x, _ -> offsetX = x }
-    }
-
     Box(Modifier.fillMaxWidth()) {
         // What the swipe will do, uncovered as the row slides away from it.
-        if (offsetX > 0f) {
+        if (swipe.offsetX > 0f) {
             Text(
                 "useful", color = p.accent,
                 fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
                 modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = reveal },
             )
-        } else if (offsetX < 0f) {
+        } else if (swipe.offsetX < 0f) {
             Text(
                 "distracting", color = p.ember,
                 fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
@@ -430,7 +387,7 @@ private fun AppRow(use: AppUse, most: Long) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offsetX }
+                .graphicsLayer { translationX = swipe.offsetX }
                 .pointerInput(use.pkg) {
                     detectTapGestures(onTap = {
                         // "useful" is a label you can drop with a tap. "distracting" is the one that was doing
@@ -445,8 +402,7 @@ private fun AppRow(use: AppUse, most: Long) {
                     if (flag != Flag.DISTRACTING) return@pointerInput
                     awaitEachGesture {
                         val first = awaitFirstDown(requireUnconsumed = false)
-                        holdAt = SystemClock.elapsedRealtime()
-                        holdDown = true
+                        hold.begin()
                         Feel.holdStart(view)
                         while (true) {
                             val ev = awaitPointerEvent()
@@ -454,49 +410,18 @@ private fun AppRow(use: AppUse, most: Long) {
                             if (!c.pressed) break
                             c.consume()
                         }
-                        holdDown = false
-                        holdAt = 0L
-                        unflagFrac = 0f
+                        hold.end()
                     }
                 }
-                .pointerInput(use.pkg) {
-                    var raw = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { raw = 0f },
-                        onHorizontalDrag = { change, dx ->
-                            change.consume()
-                            raw += dx * 0.7f
-                            offsetX = raw
-                            val a = when {
-                                raw > threshold -> 1
-                                raw < -threshold -> -1
-                                else -> 0
-                            }
-                            if (a != armed) {
-                                armed = a
-                                if (a != 0) Feel.armed(view)
-                            }
-                        },
-                        onDragEnd = {
-                            val v = raw
-                            raw = 0f
-                            armed = 0
-                            when {
-                                // Swiping right would have made a distracting app useful, and a useful label comes
-                                // off with a tap: that was a free way around the ten-second hold. A flag that is
-                                // doing something only comes off the way it went on, by hand and by time.
-                                v > threshold && curFlag == Flag.DISTRACTING -> Feel.aside(view)
-                                v > threshold -> { Blocker.flag(use.pkg, Flag.USEFUL); Feel.select(view, true) }
-                                v < -threshold -> { Blocker.flag(use.pkg, Flag.DISTRACTING); Feel.select(view, true) }
-                            }
-                            scope.launch { settle() }
-                        },
-                        onDragCancel = {
-                            raw = 0f
-                            armed = 0
-                            scope.launch { settle() }
-                        },
-                    )
+                .swipeGestures(swipe = swipe, key = use.pkg, scope = scope) { dir ->
+                    when {
+                        // Swiping right would have made a distracting app useful, and a useful label comes
+                        // off with a tap: that was a free way around the ten-second hold. A flag that is
+                        // doing something only comes off the way it went on, by hand and by time.
+                        dir > 0 && curFlag == Flag.DISTRACTING -> Feel.aside(view)
+                        dir > 0 -> { Blocker.flag(use.pkg, Flag.USEFUL); Feel.select(view, true) }
+                        else -> { Blocker.flag(use.pkg, Flag.DISTRACTING); Feel.select(view, true) }
+                    }
                 }
                 .padding(vertical = 12.dp)
         ) {
@@ -631,83 +556,26 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
 @Composable
 private fun BlockRuler(stepIdx: Int) {
     val p = LocalPalette.current
-    val ruler by androidx.compose.animation.core.animateFloatAsState(
-        stepIdx.toFloat(), spring(dampingRatio = 1f, stiffness = 380f), label = "ruler",
-    )
-    Box(Modifier.fillMaxWidth().height(104.dp).padding(top = 14.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val step = 30.dp.toPx()
-            val baseY = 40.dp.toPx()
-            for (i in Blocking.BLOCK_STEPS.indices) {
-                val d = abs(i - ruler)
-                val fade = (1f - d / 5f).coerceIn(0f, 1f)
-                if (fade <= 0f) continue
-                val x = cx + (i - ruler) * step
-                val near = 1f - min(d, 1f)
-                val tick = lerp(p.ink.copy(alpha = 0.45f * fade), p.accent, near)
-                if (i == 0) {
-                    drawCircle(tick, 3.5.dp.toPx(), Offset(x, baseY - 5.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                } else {
-                    drawLine(
-                        tick, Offset(x, baseY), Offset(x, baseY - (11f + 17f * near).dp.toPx()),
-                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
-        AnimatedContent(
-            targetState = stepIdx,
-            transitionSpec = {
-                val up = targetState > initialState
-                (slideInVertically { if (up) it else -it } + fadeIn(tween(200))) togetherWith
-                    (slideOutVertically { if (up) -it else it } + fadeOut(tween(150)))
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-            label = "readout",
-        ) { i ->
-            val minutes = Blocking.BLOCK_STEPS[i]
-            if (minutes == 0) {
-                Text(
-                    "no block", color = p.ink.copy(alpha = .5f),
-                    fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 26.sp,
-                )
-            } else {
-                Text(
-                    ScreenTime.span(minutes * 60_000L), color = p.ink,
-                    fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-            }
+    Ruler(Blocking.BLOCK_STEPS, stepIdx, height = 104.dp) { i ->
+        val minutes = Blocking.BLOCK_STEPS[i]
+        if (minutes == 0) {
+            Text(
+                "no block", color = p.ink.copy(alpha = .5f),
+                fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 26.sp,
+            )
+        } else {
+            Text(
+                ScreenTime.span(minutes * 60_000L), color = p.ink,
+                fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }
 
 // =========================================================================================
-// Small pieces, in the settings sheet's voice
+// Small pieces that only this page uses
 // =========================================================================================
-
-@Composable
-private fun SectionLabel(name: String) {
-    val p = LocalPalette.current
-    Text(
-        name,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 14.sp,
-        modifier = Modifier.padding(top = 36.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun Quiet(text: String, top: Int = 8) {
-    val p = LocalPalette.current
-    Text(
-        text,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 15.sp,
-        modifier = Modifier.padding(top = top.dp),
-    )
-}
 
 /** One line: label left, value right, an optional quiet note under it. Tap acts, when there is something to do. */
 @Composable

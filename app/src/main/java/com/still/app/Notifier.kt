@@ -23,18 +23,14 @@ import java.util.Random
  *   notification says so. If the page is open, the page rings its own bell and this stays silent.
  * - **Check-ins**: a few random, direct lines through the day ("Procrastinating?"), inside the window you set,
  *   only while something is open. One alarm at a time; each firing, and each settings change, picks the next.
- * - **Channels** are all created up front, including the two the focus update will use (nudges, and the
- *   ongoing "focus session" slot), so that update never has to migrate a channel's settings.
+ * - **Channels** are created up front, so a later feature can post to one without migrating its settings.
  */
 object Notifier {
     const val TIMER = "timer"
-    const val NUDGE = "nudge"
     const val CHECKIN = "checkin"
-    const val FOCUS = "focus"
 
     internal const val EXTRA_ID = "id"
     internal const val EXTRA_STARTED = "startedAt"
-    private const val NUDGE_ID = 7001
     private const val CHECKIN_ID = 7002
     private const val CHECKIN_CODE = 900_001
     private const val ACCENT = 0xFF8E9CFF.toInt()
@@ -60,26 +56,11 @@ object Notifier {
             }
         )
         m.createNotificationChannel(
-            NotificationChannel(NUDGE, "Nudges", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A gentle reminder to come back, during a focus session."
-                setSound(raw(ctx, R.raw.still_nudge), attrs)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 40)
-                setShowBadge(false)
-            }
-        )
-        m.createNotificationChannel(
             NotificationChannel(CHECKIN, "Check-ins", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Short, direct checks on your day. You choose how many, and when."
                 setSound(raw(ctx, R.raw.still_nudge), attrs)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 40)
-                setShowBadge(false)
-            }
-        )
-        m.createNotificationChannel(
-            NotificationChannel(FOCUS, "Focus session", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Shown while Still is keeping watch during a focus session."
                 setShowBadge(false)
             }
         )
@@ -214,30 +195,6 @@ object Notifier {
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public)
                 .setTimeoutAfter(2 * 60 * 60_000L)
-                .build()
-        )
-    }
-
-    // ---- focus mode (wired up by the next update) ---------------------------------------------
-
-    /** One nudge. Replaces the previous one instead of stacking, and takes itself away after ten minutes. */
-    fun nudge(ctx: Context, line: String) {
-        val m = nm(ctx)
-        if (!m.areNotificationsEnabled()) return
-        val open = PendingIntent.getActivity(
-            ctx, 1,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        m.notify(
-            NUDGE_ID,
-            Notification.Builder(ctx, NUDGE)
-                .setSmallIcon(R.drawable.ic_stat).setColor(ACCENT)
-                .setContentTitle("Still")
-                .setContentText(line)
-                .setContentIntent(open).setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_REMINDER)
-                .setTimeoutAfter(10 * 60_000L)
                 .build()
         )
     }
