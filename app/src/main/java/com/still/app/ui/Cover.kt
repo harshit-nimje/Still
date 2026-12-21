@@ -70,13 +70,14 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
         onClick = { Feel.dial(view) },
     )
 
-    val breathe by rememberInfiniteTransition(label = "breathe").animateFloat(
+    // Read as a State, not by value: the glow reads it inside the draw scope, so breathing redraws the canvas
+    // without recomposing this screen. Composing it sixty times a second is what made the overlay stutter.
+    val breathe = rememberInfiniteTransition(label = "breathe").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(6500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breathe",
     )
-    val frac = Blocking.holdFraction(hold.elapsedMs)
 
     Column(
         Modifier
@@ -91,29 +92,42 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val first = awaitFirstDown(requireUnconsumed = false)
+                        // The hint under this area grows the moment a hold starts (the invitation becomes a
+                        // countdown), which shrinks this node. Measure "off the screen" against the size it had
+                        // when the finger landed, or a finger low on the page counts as having slid off and the
+                        // thirty seconds restart forever.
+                        val bounds = size
                         hold.begin()
                         Feel.holdStart(view)
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == first.id } ?: break
-                            if (!c.pressed) break
-                            // Sliding off the screen is leaving.
-                            if (c.position.x < 0f || c.position.y < 0f || c.position.x > size.width || c.position.y > size.height) break
-                            c.consume()
+                        try {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val c = ev.changes.firstOrNull { it.id == first.id } ?: break
+                                if (!c.pressed) break
+                                // Sliding off the screen is leaving.
+                                if (c.position.x < 0f || c.position.y < 0f ||
+                                    c.position.x > bounds.width || c.position.y > bounds.height
+                                ) break
+                                c.consume()
+                            }
+                        } finally {
+                            // The finger is gone, and with it any claim on the count -- including when this
+                            // gesture is cancelled under us rather than ended.
+                            hold.end()
                         }
-                        // The finger is gone, and with it any claim on the count.
-                        hold.end()
                     }
                 }
         ) {
             // A glow that breathes, and swells and warms as the hold fills.
             Canvas(Modifier.fillMaxSize()) {
+                val b = breathe.value
+                val f = Blocking.holdFraction(hold.elapsedMs)
                 val centre = Offset(size.width / 2f, size.height * 0.40f)
-                val r = size.width * (0.55f + 0.06f * breathe + 0.45f * frac)
+                val r = size.width * (0.55f + 0.06f * b + 0.45f * f)
                 drawCircle(
                     Brush.radialGradient(
                         listOf(
-                            lerp(p.accent, p.ember, frac).copy(alpha = (0.10f + 0.05f * breathe + 0.22f * frac).coerceIn(0f, 1f)),
+                            lerp(p.accent, p.ember, f).copy(alpha = (0.10f + 0.05f * b + 0.22f * f).coerceIn(0f, 1f)),
                             Color.Transparent,
                         ),
                         center = centre,
@@ -153,23 +167,7 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                     label = "hint",
                 ) { h ->
                     if (h) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "${Blocking.holdSecondsLeft(hold.elapsedMs)}",
-                                color = p.ink,
-                                fontFamily = Type.serif(300),
-                                fontWeight = FontWeight(300),
-                                fontSize = 64.sp,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                            )
-                            Text(
-                                "keep holding",
-                                color = p.ink.copy(alpha = .45f),
-                                fontFamily = Type.serif(300, italic = true),
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 16.sp,
-                            )
-                        }
+                        HoldCountdown(hold)
                     } else {
                         Text(
                             "Hold anywhere for 30 seconds, without letting go, to go in. You get 10 minutes.",
@@ -204,8 +202,31 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 .height(2.dp)
                 .drawBehind {
                     drawRect(p.ink.copy(alpha = 0.07f))
-                    drawRect(p.accent, size = Size(size.width * frac, size.height))
+                    drawRect(p.accent, size = Size(size.width * Blocking.holdFraction(hold.elapsedMs), size.height))
                 }
+        )
+    }
+}
+
+/** The seconds left, in its own scope so the count does not recompose the whole pause screen. */
+@Composable
+private fun HoldCountdown(hold: Hold) {
+    val p = LocalPalette.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "${Blocking.holdSecondsLeft(hold.elapsedMs)}",
+            color = p.ink,
+            fontFamily = Type.serif(300),
+            fontWeight = FontWeight(300),
+            fontSize = 64.sp,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+        Text(
+            "keep holding",
+            color = p.ink.copy(alpha = .45f),
+            fontFamily = Type.serif(300, italic = true),
+            fontStyle = FontStyle.Italic,
+            fontSize = 16.sp,
         )
     }
 }

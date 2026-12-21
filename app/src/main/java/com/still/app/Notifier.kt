@@ -170,7 +170,10 @@ object Notifier {
         val today = p.getLong("day", 0L) == LocalDate.now().toEpochDay()
         val open = if (today) Thoughts.decode(p.getString("thoughts", null)).filter { !it.later }.map { it.text } else emptyList()
         val done = if (today) Journey.decodeStrings(p.getString("done", null)).size else 0
-        val (title, text) = Nudges.pick(open, done, Random())
+        // Habits are their own calendar: the midnight wipe never touches them, so they are worth a word even on a
+        // day whose list has not been rolled over yet.
+        val habits = Habits.decode(p.getString("habits", null))
+        val (title, text) = Nudges.pick(open, done, habits, LocalDate.now().toEpochDay(), Random())
             ?: if (force) ("Nothing to nag about." to "Everything is done.") else return
 
         val m = nm(ctx)

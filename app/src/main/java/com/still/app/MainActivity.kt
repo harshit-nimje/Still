@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         Settings.init(application)
         Blocker.init(application)
         HabitBook.init(application)
+        Warm.init(application)
         Feel.init(this)
         Notifier.ensureChannels(this)
         Notifier.scheduleCheckin(this)

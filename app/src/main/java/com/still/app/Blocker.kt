@@ -49,8 +49,9 @@ object Blocker {
         useful = if (to == Flag.USEFUL) useful + pkg else useful - pkg
         prefs?.edit()?.putStringSet("bkBad", distracting)?.putStringSet("bkGood", useful)?.apply()
         // The insights list is built from these, and a flagged app is listed even at zero minutes, so a flag that
-        // changed is a list that changed: the warm copy is no longer the truth.
-        Warm.clear()
+        // changed is a list that changed: the warm copy is out of date. It stays on screen while the page reads
+        // again, rather than blanking.
+        Warm.invalidate()
     }
 
     fun flagOf(pkg: String): Flag = Blocking.flagOf(pkg, distracting, useful)
