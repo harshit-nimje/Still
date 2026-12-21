@@ -141,6 +141,8 @@ class BlockerService : AccessibilityService() {
     private var current: String? = null
     private var window: CoverWindow? = null
     private var shownFor: String? = null
+    /** The line the current cover is showing, with the app it belongs to. A rebuilt window reuses it. */
+    private var shownLine: Pair<String, String>? = null
     private val random = Random()
 
     // Whether a package is a keyboard, remembered. Asking Android for the list of keyboards copies every one of
@@ -228,16 +230,20 @@ class BlockerService : AccessibilityService() {
         // A window that is no longer attached was taken away from outside: it does not count as shown.
         if (shownFor == pkg && window?.attached() == true) return
         val canDraw = android.provider.Settings.canDrawOverlays(this)
+        val name = label(pkg)
+        // One line per app while it is covered. A window that had to be rebuilt must not change the words under a
+        // finger that is holding to get in -- that was the overlay looking like it was misbehaving.
+        val line = shownLine?.takeIf { it.first == pkg }?.second
+            ?: Mindful.line(name, random.nextInt(Mindful.count))
         hide(freeSounds = !canDraw) // another cover follows at once: keep the sounds for it
         if (!canDraw) return
-        val name = label(pkg)
         val note = when (cover.why) {
             Why.FOCUS -> cover.task?.let { "You set this time aside for \"$it\"." }
             Why.MANUAL -> null
         }
         val w = CoverWindow(
             ctx = this,
-            line = Mindful.line(name, random.nextInt(Mindful.count)),
+            line = line,
             note = note,
             // Posted: the overlay is torn down from inside its own composition otherwise.
             onGranted = { handler.post { Blocker.grant(pkg); evaluate() } },
@@ -259,6 +265,7 @@ class BlockerService : AccessibilityService() {
         if (runCatching { w.show() }.isSuccess) {
             window = w
             shownFor = pkg
+            shownLine = pkg to line
         } else {
             runCatching { w.remove() }
             Feel.coverUp = false
@@ -275,6 +282,7 @@ class BlockerService : AccessibilityService() {
         window?.let { runCatching { it.remove() } }
         window = null
         shownFor = null
+        shownLine = null
         if (had && freeSounds) {
             Feel.coverUp = false
             Feel.trimSoon()
