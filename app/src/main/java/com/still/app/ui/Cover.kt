@@ -65,45 +65,15 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
     val p = LocalPalette.current
     val view = LocalView.current
     val curGranted by rememberUpdatedState(onGranted)
-
-    // Zero while no finger is down; otherwise the moment it landed. [down] is the finger itself: the count runs
-    // on frames, so a perfectly still finger still reaches thirty, and it can only grant while [down] is true.
-    var heldAt by remember { mutableLongStateOf(0L) }
-    var heldMs by remember { mutableLongStateOf(0L) }
-    var down by remember { mutableStateOf(false) }
-    val holding = heldAt != 0L
-
-    // The count runs on frames, not on pointer events: a finger held perfectly still sends nothing to move, and
-    // a count that only advanced when the finger twitched never finished. It grants only while [down] is true, so
-    // letting go early still cannot let you in.
-    LaunchedEffect(heldAt) {
-        if (heldAt == 0L) {
-            heldMs = 0L
-            return@LaunchedEffect
-        }
-        var ticks = 0
-        while (true) {
-            val ms = (SystemClock.elapsedRealtime() - heldAt).coerceAtMost(Blocking.HOLD_MS)
-            if (!down) break
-            heldMs = ms
-            // A soft click every five seconds, so a held finger can tell it is still counting.
-            val t = (ms / 5000L).toInt()
-            if (t > ticks) {
-                ticks = t
-                if (ms < Blocking.HOLD_MS) Feel.dial(view)
-            }
-            if (ms >= Blocking.HOLD_MS) {
-                down = false
-                heldAt = 0L
-                heldMs = 0L
-                Feel.begin(view)
-                curGranted()
-                return@LaunchedEffect
-            }
-            withFrameNanos { }
-        }
-        heldMs = 0L
-    }
+    val hold = rememberHold(
+        limitMs = Blocking.HOLD_MS,
+        clickEveryMs = 5_000L,
+        onConfirmed = {
+            Feel.begin(view)
+            curGranted()
+        },
+        onClick = { Feel.dial(view) },
+    )
 
     val breathe by rememberInfiniteTransition(label = "breathe").animateFloat(
         initialValue = 0f,
@@ -111,7 +81,7 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
         animationSpec = infiniteRepeatable(tween(6500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breathe",
     )
-    val frac = Blocking.holdFraction(heldMs)
+    val frac = Blocking.holdFraction(hold.elapsedMs)
 
     Column(
         Modifier
@@ -126,9 +96,7 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val first = awaitFirstDown(requireUnconsumed = false)
-                        heldAt = SystemClock.elapsedRealtime()
-                        heldMs = 0L
-                        down = true
+                        hold.begin()
                         Feel.holdStart(view)
                         while (true) {
                             val ev = awaitPointerEvent()
@@ -139,9 +107,7 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
                             c.consume()
                         }
                         // The finger is gone, and with it any claim on the count.
-                        down = false
-                        heldAt = 0L
-                        heldMs = 0L
+                        hold.end()
                     }
                 }
         ) {
@@ -187,14 +153,14 @@ fun CoverScreen(line: String, note: String?, onGranted: () -> Unit, onLeave: () 
 
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 36.dp, end = 36.dp)) {
                 AnimatedContent(
-                    targetState = holding,
+                    targetState = hold.holding,
                     transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(250)) },
                     label = "hint",
                 ) { h ->
                     if (h) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                "${Blocking.holdSecondsLeft(heldMs)}",
+                                "${Blocking.holdSecondsLeft(hold.elapsedMs)}",
                                 color = p.ink,
                                 fontFamily = Type.serif(300),
                                 fontWeight = FontWeight(300),

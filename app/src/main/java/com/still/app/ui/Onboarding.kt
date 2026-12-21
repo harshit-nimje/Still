@@ -300,51 +300,18 @@ private fun AskDuration(idx: Int, onIdx: (Int) -> Unit, onDone: () -> Unit) {
 @Composable
 private fun DaysCanvas(idx: Int, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val ruler by animateFloatAsState(idx.toFloat(), spring(dampingRatio = 1f, stiffness = 380f), label = "ruler")
-
-    Box(modifier.fillMaxWidth().height(118.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val step = 30.dp.toPx()
-            val baseY = 40.dp.toPx()
-            for (i in DAYS.indices) {
-                val d = abs(i - ruler)
-                val fade = (1f - d / 5f).coerceIn(0f, 1f)
-                if (fade <= 0f) continue
-                val x = cx + (i - ruler) * step
-                val near = 1f - min(d, 1f)
-                val tick = lerp(p.ink.copy(alpha = 0.45f * fade), p.accent, near)
-                drawLine(
-                    tick,
-                    Offset(x, baseY),
-                    Offset(x, baseY - (11f + 17f * near).dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-        AnimatedContent(
-            targetState = idx,
-            transitionSpec = {
-                val up = targetState > initialState
-                (slideInVertically { if (up) it else -it } + fadeIn(tween(200))) togetherWith
-                    (slideOutVertically { if (up) -it else it } + fadeOut(tween(150)))
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-            label = "readout",
-        ) { i ->
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "${DAYS[i]}", color = p.ink,
-                    fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-                Text(
-                    " days", color = p.ink.copy(alpha = .45f),
-                    fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
-                    modifier = Modifier.padding(bottom = 7.dp),
-                )
-            }
+    Ruler(DAYS, idx, modifier = modifier, topPad = 0.dp) { i ->
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                "${DAYS[i]}", color = p.ink,
+                fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                " days", color = p.ink.copy(alpha = .45f),
+                fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
+                modifier = Modifier.padding(bottom = 7.dp),
+            )
         }
     }
 }

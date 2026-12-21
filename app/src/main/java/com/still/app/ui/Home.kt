@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -470,7 +469,6 @@ private fun ThoughtRow(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
-    val density = LocalDensity.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isLater = rank < 0
@@ -484,13 +482,11 @@ private fun ThoughtRow(
     // 1.2.0 — a plain float, not an Animatable. Every drag event launched a coroutine that called snapTo(),
     // and snapTo() takes a mutex: the events queued, the row lagged behind the finger, and a fast flick
     // arrived out of order. A drag is an assignment now; only the release animates.
-    var offsetX by remember(thought.later) { mutableFloatStateOf(0f) }
+    val swipe = rememberSwipe(96.dp, thought.later)
     val dissolve = remember(thought.later) { Animatable(0f) }
     var exitDir by remember(thought.later) { mutableIntStateOf(0) }
-    var armed by remember { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(1) }
-    val threshold = with(density) { 96.dp.toPx() }
-    val color by animateColorAsState(if (armed > 0) p.accent else p.ink, tween(300), label = "armed")
+    val color by animateColorAsState(if (swipe.armed > 0) p.accent else p.ink, tween(300), label = "armed")
 
     // Shaping state: held, then dragged in two dimensions.
     var shaping by remember { mutableStateOf(false) }
@@ -544,7 +540,7 @@ private fun ThoughtRow(
         exitDir = dir
         if (dir > 0) Feel.released(view) else Feel.aside(view)
         coroutineScope {
-            launch { animate(offsetX, dir * widthPx * 0.22f, animationSpec = tween(750, easing = Soft)) { v, _ -> offsetX = v } }
+            launch { animate(swipe.offsetX, dir * widthPx * 0.22f, animationSpec = tween(750, easing = Soft)) { v, _ -> swipe.offsetX = v } }
             dissolve.animateTo(1f, tween(800, easing = Soft))
         }
         if (dir > 0) curRelease() else curAside()
@@ -556,9 +552,9 @@ private fun ThoughtRow(
             .padding(top = gap)
             .onSizeChanged { widthPx = it.width }
             .graphicsLayer {
-                val drag = (abs(offsetX) / (threshold * 3f)).coerceIn(0f, 0.6f)
+                val drag = (abs(swipe.offsetX) / (swipe.threshold * 3f)).coerceIn(0f, 0.6f)
                 val eff = max(drag, dissolve.value)
-                translationX = offsetX
+                translationX = swipe.offsetX
                 translationY = dissolve.value * 14.dp.toPx() * (if (exitDir > 0) -1f else 1f)
                 this.alpha = (1f - eff) * appear.value * dim
                 if (Build.VERSION.SDK_INT >= 31 && eff > 0.002f) {
@@ -571,49 +567,16 @@ private fun ThoughtRow(
                 if (editing) return@pointerInput
                 detectTapGestures(onTap = { if (rank == 0) editing = true else { Feel.forward(view); curFocus() } })
             }
-            // Swipe: right releases, left sets aside.
-            .pointerInput(thought.id, editing) {
-                if (editing) return@pointerInput
-                var raw = 0f
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, dx ->
-                        change.consume()
-                        raw += dx * 0.7f
-                        val v = raw
-                        offsetX = v
-                        val a = when {
-                            v > threshold -> 1
-                            v < -threshold && rank >= 0 -> -1
-                            else -> 0
-                        }
-                        if (a != armed) {
-                            armed = a
-                            if (a != 0) Feel.armed(view)
-                        }
-                    },
-                    onDragEnd = {
-                        val v = raw
-                        raw = 0f
-                        scope.launch {
-                            when {
-                                v > threshold -> leave(+1)
-                                v < -threshold && rank >= 0 -> leave(-1)
-                                else -> {
-                                    armed = 0
-                                    animate(offsetX, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { x, _ -> offsetX = x }
-                                }
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        raw = 0f
-                        scope.launch {
-                            armed = 0
-                            animate(offsetX, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { x, _ -> offsetX = x }
-                        }
-                    },
-                )
-            }
+            // Swipe: right releases, left sets aside. A released row animates itself out, so it does not settle.
+            .then(
+                if (editing) Modifier else Modifier.swipeGestures(
+                    swipe = swipe,
+                    key = thought.id,
+                    scope = scope,
+                    allowLeft = rank >= 0,
+                    settleOnCommit = false,
+                ) { dir -> scope.launch { leave(dir) } }
+            )
             // Hold, then drag in the same motion: sideways = minutes, up/down = weight. Release starts the timer.
             .pointerInput(thought.id, editing) {
                 if (editing || rank < 0) return@pointerInput
@@ -815,71 +778,36 @@ private fun ThoughtRow(
 @Composable
 private fun ShapeCanvas(stepIdx: Int, level: Int) {
     val p = LocalPalette.current
-    val ruler by animateFloatAsState(stepIdx.toFloat(), spring(dampingRatio = 1f, stiffness = 380f), label = "ruler")
     val dots by animateFloatAsState(level.toFloat(), spring(dampingRatio = 1f, stiffness = 380f), label = "dots")
 
-    Box(Modifier.fillMaxWidth().height(118.dp).padding(top = 14.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val step = 30.dp.toPx()
-            val baseY = 40.dp.toPx()
-            for (i in STEPS.indices) {
-                val d = abs(i - ruler)
-                val fade = (1f - d / 5f).coerceIn(0f, 1f)
-                if (fade <= 0f) continue
-                val x = cx + (i - ruler) * step
-                val near = 1f - min(d, 1f)
-                val tick = lerp(p.ink.copy(alpha = 0.45f * fade), p.accent, near)
-                if (i == 0) {
-                    drawCircle(tick, 3.5.dp.toPx(), Offset(x, baseY - 5.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                } else {
-                    drawLine(
-                        tick,
-                        Offset(x, baseY),
-                        Offset(x, baseY - (11f + 17f * near).dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-            // Weight dots: top is bolder.
-            for (l in LEVEL_WEIGHTS.indices) {
-                val near = 1f - min(abs(l - dots), 1f)
-                drawCircle(
-                    lerp(p.ink.copy(alpha = 0.22f), p.accent, near),
-                    (2.2f + 2.6f * near).dp.toPx(),
-                    Offset(size.width - 6.dp.toPx(), 6.dp.toPx() + (LEVEL_WEIGHTS.lastIndex - l) * 16.dp.toPx()),
-                )
-            }
+    Ruler(STEPS, stepIdx, extra = {
+        // Weight dots: top is bolder.
+        for (l in LEVEL_WEIGHTS.indices) {
+            val near = 1f - min(abs(l - dots), 1f)
+            drawCircle(
+                lerp(p.ink.copy(alpha = 0.22f), p.accent, near),
+                (2.2f + 2.6f * near).dp.toPx(),
+                Offset(size.width - 6.dp.toPx(), 6.dp.toPx() + (LEVEL_WEIGHTS.lastIndex - l) * 16.dp.toPx()),
+            )
         }
-        AnimatedContent(
-            targetState = stepIdx,
-            transitionSpec = {
-                val up = targetState > initialState
-                (slideInVertically { if (up) it else -it } + fadeIn(tween(200))) togetherWith
-                    (slideOutVertically { if (up) -it else it } + fadeOut(tween(150)))
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-            label = "readout",
-        ) { i ->
-            Row(verticalAlignment = Alignment.Bottom) {
-                if (i == 0) {
-                    Text(
-                        "no timer", color = p.ink.copy(alpha = .5f),
-                        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 26.sp,
-                    )
-                } else {
-                    Text(
-                        "${STEPS[i]}", color = p.ink,
-                        fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                    Text(
-                        " min", color = p.ink.copy(alpha = .45f),
-                        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
-                        modifier = Modifier.padding(bottom = 7.dp),
-                    )
-                }
+    }) { i ->
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (i == 0) {
+                Text(
+                    "no timer", color = p.ink.copy(alpha = .5f),
+                    fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 26.sp,
+                )
+            } else {
+                Text(
+                    "${STEPS[i]}", color = p.ink,
+                    fontFamily = Type.serif(300), fontWeight = FontWeight(300), fontSize = 44.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    " min", color = p.ink.copy(alpha = .45f),
+                    fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
+                    modifier = Modifier.padding(bottom = 7.dp),
+                )
             }
         }
     }

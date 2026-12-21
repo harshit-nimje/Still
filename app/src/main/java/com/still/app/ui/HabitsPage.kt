@@ -15,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -230,7 +229,7 @@ private fun HabitRow(
     val p = LocalPalette.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val threshold = with(LocalDensity.current) { 84.dp.toPx() }
+    val swipe = rememberSwipe(84.dp)
 
     val build = h.kind == HabitKind.BUILD
     // A build is marked when it is done today, a quit when it slipped today.
@@ -245,9 +244,7 @@ private fun HabitRow(
     val week = remember(h, today) { Habits.week(h, today) }
 
     var asking by remember { mutableStateOf(false) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var armed by remember { mutableStateOf(false) }
-    val reveal = (abs(offsetX) / threshold).coerceIn(0f, 1f)
+    val reveal = swipe.reveal
 
     // A build's streak waits, dimmed, until today's is done. A slip turns it ember.
     val tone by animateColorAsState(
@@ -268,20 +265,16 @@ private fun HabitRow(
         else -> Habits.milestone(streak) ?: if (best > streak) "best $best" else null
     }
 
-    suspend fun settle() {
-        animate(offsetX, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { x, _ -> offsetX = x }
-    }
-
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
             // What the swipe will do, uncovered as the row slides away from it.
-            if (offsetX > 0f) {
+            if (swipe.offsetX > 0f) {
                 Text(
                     "done", color = p.accent,
                     fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
                     modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = reveal },
                 )
-            } else if (offsetX < 0f) {
+            } else if (swipe.offsetX < 0f) {
                 Text(
                     "slipped", color = p.ember,
                     fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 18.sp,
@@ -292,7 +285,7 @@ private fun HabitRow(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { translationX = offsetX }
+                    .graphicsLayer { translationX = swipe.offsetX }
                     .pointerInput(h.id) {
                         detectTapGestures(
                             onTap = {
@@ -308,45 +301,21 @@ private fun HabitRow(
                             },
                         )
                     }
-                    .pointerInput(h.id) {
-                        var raw = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { raw = 0f },
-                            onHorizontalDrag = { change, dx ->
-                                change.consume()
-                                // Only the way this kind goes, and not at all once today is marked.
-                                if (!curMarked) {
-                                    raw += dx * 0.7f
-                                    raw = if (build) raw.coerceAtLeast(0f) else raw.coerceAtMost(0f)
-                                    offsetX = raw
-                                    val a = abs(raw) > threshold
-                                    if (a != armed) {
-                                        armed = a
-                                        if (a) Feel.armed(view)
-                                    }
-                                }
-                            },
-                            onDragEnd = {
-                                val v = raw
-                                raw = 0f
-                                armed = false
-                                if (!curMarked) {
-                                    if (build && v > threshold) {
-                                        curDone()
-                                        Feel.released(view)
-                                    } else if (!build && v < -threshold) {
-                                        curSlip()
-                                        Feel.aside(view)
-                                    }
-                                }
-                                scope.launch { settle() }
-                            },
-                            onDragCancel = {
-                                raw = 0f
-                                armed = false
-                                scope.launch { settle() }
-                            },
-                        )
+                    // Only the way this kind goes, and not at all once today is marked.
+                    .swipeGestures(
+                        swipe = swipe,
+                        key = h.id,
+                        scope = scope,
+                        allowRight = build && !curMarked,
+                        allowLeft = !build && !curMarked,
+                    ) { dir ->
+                        if (dir > 0) {
+                            curDone()
+                            Feel.released(view)
+                        } else {
+                            curSlip()
+                            Feel.aside(view)
+                        }
                     }
                     .padding(vertical = 12.dp)
             ) {
