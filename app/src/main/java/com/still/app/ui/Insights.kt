@@ -586,6 +586,8 @@ private fun BlockRow(ready: Boolean, hasApps: Boolean, nowMs: Long, onNote: (Str
                         shaping = false
                         val minutes = Blocking.BLOCK_STEPS[stepIdx]
                         when {
+                            // Zero is the way out: a block you cannot end is a trap, not a decision.
+                            minutes == 0 && active -> { Blocker.endBlock(); Feel.released(view) }
                             minutes == 0 -> Unit
                             !curReady -> curNote("Allow display over apps and accessibility first.")
                             !curHasApps -> curNote("Swipe an app left to flag it as distracting first.")

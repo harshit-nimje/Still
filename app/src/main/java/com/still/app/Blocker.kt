@@ -61,6 +61,12 @@ object Blocker {
         prefs?.edit()?.putLong("bkUntil", until)?.apply()
     }
 
+    /** Call the block off now, whatever is left of it. */
+    fun endBlock() {
+        until = 0L
+        prefs?.edit()?.putLong("bkUntil", 0L)?.apply()
+    }
+
     /** You held the overlay long enough: [pkg] is free for ten minutes. */
     fun grant(pkg: String, now: Long = System.currentTimeMillis()) {
         grants = Blocking.granted(grants, pkg, now)

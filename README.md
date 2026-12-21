@@ -32,7 +32,7 @@ the updates for you.
 Download the APK from [Releases](https://github.com/harshit-nimje/Still/releases/latest) and tap it, or:
 
 ```bash
-adb install -r Still-1.7.3.apk
+adb install -r Still-1.7.4.apk
 ```
 
 Android 8.0 (API 26) or newer. Releases from 1.5.2 up are signed with Still's permanent key, so they install over

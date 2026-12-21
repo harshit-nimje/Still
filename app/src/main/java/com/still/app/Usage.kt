@@ -86,23 +86,32 @@ object Screen {
      * it reads the same event stream the insights page reads, so it answers "what is actually in front" rather
      * than "what was I told about".
      *
-     * Only resumed events move the answer, and that is deliberate: a pause with nothing after it means a dialog
-     * over the app, not that the app left. Null when usage access is off or nothing resumed recently.
+     * A resume puts an app in front, and a pause, a stop or the screen going off takes it out again. That last
+     * part is the whole point: a package that resumed and then paused is *not* in front, and treating it as
+     * though it were is what kept the cover coming back over an app that had already been closed. Null when
+     * usage access is off, when nothing resumed, or when whatever resumed has since gone.
      */
     fun foreground(ctx: Context, now: Long = System.currentTimeMillis()): String? {
         if (!hasAccess(ctx)) return null
         val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
         val e = UsageEvents.Event()
-        var last: String? = null
-        val stream = runCatching { usm.queryEvents(now - 10_000L, now) }.getOrNull() ?: return null
+        var front: String? = null
+        // Long enough to see the pause that followed the resume, which is the event that matters.
+        val stream = runCatching { usm.queryEvents(now - 60_000L, now) }.getOrNull() ?: return null
         while (stream.hasNextEvent()) {
             stream.getNextEvent(e)
-            // ACTIVITY_RESUMED is the same value as the old MOVE_TO_FOREGROUND, so this covers 26 up.
-            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
-            val pkg = e.packageName ?: continue
-            if (pkg.isNotBlank()) last = pkg
+            when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    val pkg = e.packageName
+                    if (!pkg.isNullOrBlank()) front = pkg
+                }
+                // ACTIVITY_PAUSED is the same value as the old MOVE_TO_BACKGROUND, so this covers 26 up.
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED,
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> if (e.packageName == null || e.packageName == front) front = null
+            }
         }
-        return last
+        return front
     }
 
     /** Blocking, off the main thread: this walks a week of system events. [flagged] apps are listed even at 0m. */

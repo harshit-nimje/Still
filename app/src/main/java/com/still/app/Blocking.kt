@@ -102,9 +102,13 @@ object Blocking {
             grants[pkg]?.takeIf { it > now },
         ).minOrNull()
 
-    /** A block only ever grows: sliding a shorter time while one runs cannot cut it short. */
+    /**
+     * A block runs to its end and a shorter time cannot cut it short. Zero is the one exception: it calls the
+     * block off. A block with no way out is not a decision, it is a trap, and it was covering everything for up
+     * to eight hours with nothing on the page able to end it.
+     */
     fun blockUntil(current: Long, now: Long, minutes: Int): Long =
-        if (minutes <= 0) current else max(current, now + minutes * 60_000L)
+        if (minutes <= 0) now else max(current, now + minutes * 60_000L)
 
     /** [pkg] gets [GRANT_MS] from [now]; ways in that have already run out are dropped. */
     fun granted(grants: Map<String, Long>, pkg: String, now: Long): Map<String, Long> =

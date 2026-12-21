@@ -123,7 +123,8 @@ class BlockingTest {
         assertEquals(t0 + 60 * min, first)
         assertEquals(first, Blocking.blockUntil(first, t0 + min, 15))
         assertEquals(t0 + 121 * min, Blocking.blockUntil(first, t0 + min, 120))
-        assertEquals(first, Blocking.blockUntil(first, t0, 0))
+        // Zero is not "a shorter block", it is the way out: a block with no end is a trap.
+        assertEquals(t0, Blocking.blockUntil(first, t0, 0))
     }
 
     @Test fun grantsSurviveTheRoundTripAndDropTheExpired() {

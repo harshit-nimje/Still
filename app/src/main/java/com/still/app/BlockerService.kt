@@ -64,16 +64,19 @@ class BlockerService : AccessibilityService() {
                 if (window != null) evaluate()
                 return
             }
+            // The shade, a keyboard and Still's own windows are not "an app came to the front": the accessibility
+            // path ignores them, and so must this, or pulling the shade down would drop the cover.
             val pkg = Screen.foreground(this@BlockerService, now)
-            if (pkg != null) {
-                if (pkg != current) {
-                    current = pkg
-                    evaluate()
-                } else {
-                    // Same app as last tick: the cover may have been taken down under us. Put it back
-                    // (show() does nothing while the cover is still attached).
-                    Blocker.cover(pkg, now)?.let { show(pkg, it) }
-                }
+                ?.takeUnless { it in TRANSIENT || isKeyboard(it) || it == packageName }
+            if (pkg != current) {
+                // Null included: an app that has gone is nothing to cover, and a cover left standing over a
+                // closed app is exactly the persistence this is here to prevent.
+                current = pkg
+                evaluate()
+            } else if (pkg != null) {
+                // Same app as last tick: the cover may have been taken down under us. Put it back
+                // (show() does nothing while the cover is still attached).
+                Blocker.cover(pkg, now)?.let { show(pkg, it) }
             }
             // Look often while a cover is up or a covered app is in front, seldom otherwise: a poll is not free.
             val close = window != null || current?.let { Blocker.cover(it, now) } != null
