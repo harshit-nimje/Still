@@ -44,15 +44,17 @@ object Settings {
         prefs?.edit()?.putInt("theme", theme)?.apply()
     }
 
-    fun updateNudges(on: Boolean) {
-        nudges = on
-        prefs?.edit()?.putBoolean("nudges", on)?.apply()
-        reschedule()
-    }
-
-    fun updateNudgeCount(n: Int) {
-        nudgeCount = n.coerceIn(1, 12)
-        prefs?.edit()?.putInt("nudgeN", nudgeCount)?.apply()
+    /**
+     * The nudge spectrum, least to most: off, then two to eight a day. The settings row is a slider across it, so
+     * one function moves along it and there is no separate switch to keep in step with the count.
+     */
+    fun stepNudges(dir: Int) {
+        val steps = intArrayOf(0) + Nudges.COUNTS
+        val at = steps.indexOfFirst { it >= (if (nudges) nudgeCount else 0) }.coerceAtLeast(0)
+        val next = steps[(at + dir).coerceIn(0, steps.lastIndex)]
+        nudges = next > 0
+        nudgeCount = if (next > 0) next else nudgeCount.coerceAtLeast(Nudges.COUNTS.first())
+        prefs?.edit()?.putBoolean("nudges", nudges)?.putInt("nudgeN", nudgeCount)?.apply()
         reschedule()
     }
 

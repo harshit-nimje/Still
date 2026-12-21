@@ -22,6 +22,9 @@ object Blocking {
     /** How long the finger has to stay down, in one go, to get in. */
     const val HOLD_MS = 30_000L
 
+    /** How long the finger has to stay on the "no block" step, in one go, to end a block. */
+    const val UNBLOCK_HOLD_MS = 30_000L
+
     /** How long the way in lasts before the overlay comes back. */
     const val GRANT_MS = 10 * 60_000L
 
