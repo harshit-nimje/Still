@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import com.still.app.Feel
 import com.still.app.Notifier
 import com.still.app.NudgeConfig
-import com.still.app.Nudges
 import com.still.app.Settings
 import com.still.app.ThoughtViewModel
 import kotlinx.coroutines.delay
@@ -144,23 +143,22 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
             }
 
             SectionLabel("nudges", top = 28)
-            Item("nudges", onOff(Settings.nudges), note = "short, direct checks on your day") {
-                val on = !Settings.nudges
-                Settings.updateNudges(on)
-                Feel.select(view, on)
-                if (on) askIfNeeded()
-            }
             val live = Settings.nudges
+            // One slider across the whole spectrum rather than a switch and a count that can disagree with it:
+            // left is silence, right is often.
             Item(
-                "per day", "${Settings.nudgeCount}", dim = !live,
+                "nudges",
+                if (live) "${Settings.nudgeCount} a day" else "off",
+                note = "off · 2 · 3 · 4 · 6 · 8",
                 onStep = { d ->
-                    val i = Nudges.COUNTS.indexOfFirst { it >= Settings.nudgeCount }.coerceAtLeast(0)
-                    Settings.updateNudgeCount(Nudges.COUNTS[(i + d).coerceIn(0, Nudges.COUNTS.lastIndex)])
+                    Settings.stepNudges(d)
+                    Feel.dial(view)
+                    if (Settings.nudges) askIfNeeded()
                 },
             ) {
-                val i = Nudges.COUNTS.indexOfFirst { it >= Settings.nudgeCount }.coerceAtLeast(0)
-                Settings.updateNudgeCount(Nudges.COUNTS[(i + 1) % Nudges.COUNTS.size])
+                Settings.stepNudges(1)
                 Feel.dial(view)
+                if (Settings.nudges) askIfNeeded()
             }
             Item(
                 "from", timeOfDay(Settings.nudgeFrom), dim = !live,
