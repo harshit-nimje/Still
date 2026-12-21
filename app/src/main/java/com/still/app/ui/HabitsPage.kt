@@ -557,30 +557,8 @@ private fun Kind(word: String, line: String, ready: Boolean, tone: Color, modifi
 }
 
 // =========================================================================================
-// Small pieces, in the insights page's voice
+// Small pieces that only this page uses
 // =========================================================================================
-
-@Composable
-private fun SectionLabel(name: String) {
-    val p = LocalPalette.current
-    Text(
-        name,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 14.sp,
-        modifier = Modifier.padding(top = 36.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun Quiet(text: String, top: Int = 8) {
-    val p = LocalPalette.current
-    Text(
-        text,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 15.sp,
-        modifier = Modifier.padding(top = top.dp),
-    )
-}
 
 @Composable
 private fun Word(text: String, color: Color, onTap: () -> Unit) {

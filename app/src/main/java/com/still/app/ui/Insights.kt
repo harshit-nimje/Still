@@ -127,18 +127,18 @@ fun InsightsPage(onClose: () -> Unit) {
     val overlayOk = remember(tick) { Access.overlay(ctx) }
     val a11yOk = remember(tick) { Access.accessibility(ctx) }
     val adminOk = remember(tick) { Access.admin(ctx) }
-    val ready = overlayOk && a11yOk
+    val ready = remember(tick) { Access.ready(ctx) }
 
     // Starts on the last read rather than on nothing, so coming back to the page lands on the numbers instead of
     // blinking through an empty one. The fresh read replaces it in place, and is skipped entirely when the warm
     // copy is only a few seconds old, so flipping between pages costs nothing.
-    val usage by produceState(Warm.usage, tick, usageOk) {
+    val usage by produceState(Warm.today(), tick, usageOk) {
         if (!usageOk) {
             Warm.clear()
             value = null
             return@produceState
         }
-        value = Warm.usage
+        value = Warm.today()
         if (Warm.recent()) return@produceState
         val fresh = withContext(Dispatchers.IO) {
             runCatching { Screen.load(ctx, Blocker.distracting + Blocker.useful) }.getOrNull()
@@ -684,30 +684,8 @@ private fun BlockRuler(stepIdx: Int) {
 }
 
 // =========================================================================================
-// Small pieces, in the settings sheet's voice
+// Small pieces that only this page uses
 // =========================================================================================
-
-@Composable
-private fun SectionLabel(name: String) {
-    val p = LocalPalette.current
-    Text(
-        name,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 14.sp,
-        modifier = Modifier.padding(top = 36.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun Quiet(text: String, top: Int = 8) {
-    val p = LocalPalette.current
-    Text(
-        text,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true), fontStyle = FontStyle.Italic, fontSize = 15.sp,
-        modifier = Modifier.padding(top = top.dp),
-    )
-}
 
 /** One line: label left, value right, an optional quiet note under it. Tap acts, when there is something to do. */
 @Composable

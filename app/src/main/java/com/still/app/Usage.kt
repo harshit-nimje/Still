@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the insights page shows: today's total, the last days' totals (oldest first, today last), and the apps. */
-data class Usage(val today: Long, val week: List<Long>, val apps: List<AppUse>)
+data class Usage(val day: Long, val today: Long, val week: List<Long>, val apps: List<AppUse>)
 
 /**
  * The last read, kept warm. Reading a week of events is not expensive, but it is not instant either: a page that
@@ -36,9 +36,15 @@ object Warm {
         at = 0L
     }
 
+    /**
+     * The last read, if it belongs to today. At midnight yesterday's numbers stop being today's, and this is the
+     * one page where that would be a lie rather than a rounding.
+     */
+    fun today(): Usage? = usage?.takeIf { it.day == LocalDate.now().toEpochDay() }
+
     /** Still worth showing without a fresh read? Short, so the numbers are never stale by more than a moment. */
     fun recent(now: Long = System.currentTimeMillis(), within: Long = 30_000L): Boolean =
-        usage != null && now - at < within
+        today() != null && now - at < within
 }
 
 /** Reads screen time from the system. The maths is in [ScreenTime]; this only gathers events and names. */
@@ -148,6 +154,6 @@ object Screen {
         val extras = flagged
             .filter { p -> listed.none { it.pkg == p } && !Blocking.neverBlock(p, own) }
             .mapNotNull { p -> labels.of(p)?.let { AppUse(p, it, totals[p] ?: 0L) } }
-        return Usage(week.last(), week, (listed + extras).sortedByDescending { it.ms })
+        return Usage(today.toEpochDay(), week.last(), week, (listed + extras).sortedByDescending { it.ms })
     }
 }

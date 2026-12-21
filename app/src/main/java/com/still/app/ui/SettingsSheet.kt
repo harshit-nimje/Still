@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 private val THEMES = arrayOf("system", "light", "dark")
 private const val TIME_STEP = 30
 
-private fun clock(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
+private fun timeOfDay(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
 
 private fun needsNotificationPermission(ctx: Context) =
     Build.VERSION.SDK_INT >= 33 &&
@@ -128,12 +128,12 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
 
             Spacer(Modifier.height(24.dp))
 
-            Section("look")
+            SectionLabel("look", top = 28)
             Item("theme", THEMES[Settings.theme], onStep = { Settings.updateTheme(Settings.theme + it) }) {
                 Settings.updateTheme(Settings.theme + 1)
             }
 
-            Section("feel")
+            SectionLabel("feel", top = 28)
             Item("sound", onOff(Feel.soundOn)) {
                 Feel.setSound(!Feel.soundOn)
                 if (Feel.soundOn) Feel.select(view, true)
@@ -143,7 +143,7 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
                 if (Feel.hapticsOn) Feel.select(view, true)
             }
 
-            Section("nudges")
+            SectionLabel("nudges", top = 28)
             Item("nudges", onOff(Settings.nudges), note = "short, direct checks on your day") {
                 val on = !Settings.nudges
                 Settings.updateNudges(on)
@@ -163,14 +163,14 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
                 Feel.dial(view)
             }
             Item(
-                "from", clock(Settings.nudgeFrom), dim = !live,
+                "from", timeOfDay(Settings.nudgeFrom), dim = !live,
                 onStep = { Settings.updateNudgeFrom(Settings.nudgeFrom + it * TIME_STEP) },
             ) {
                 Settings.updateNudgeFrom(Settings.nudgeFrom + TIME_STEP)
                 Feel.dial(view)
             }
             Item(
-                "until", clock(Settings.nudgeTo), dim = !live,
+                "until", timeOfDay(Settings.nudgeTo), dim = !live,
                 onStep = { Settings.updateNudgeTo(Settings.nudgeTo + it * TIME_STEP) },
             ) {
                 Settings.updateNudgeTo(Settings.nudgeTo + TIME_STEP)
@@ -182,7 +182,7 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
                 Notifier.checkin(ctx, force = true)
             }
 
-            Section("goal")
+            SectionLabel("goal", top = 28)
             Item(
                 "change goal",
                 if (sure) "tap again" else vm.goal?.let { "${it.days} days" } ?: "",
@@ -215,19 +215,6 @@ fun SettingsSheet(vm: ThoughtViewModel, onClose: () -> Unit) {
 }
 
 private fun onOff(b: Boolean) = if (b) "on" else "off"
-
-@Composable
-private fun Section(name: String) {
-    val p = LocalPalette.current
-    Text(
-        name,
-        color = p.ink.copy(alpha = .3f),
-        fontFamily = Type.serif(300, italic = true),
-        fontStyle = FontStyle.Italic,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(top = 28.dp, bottom = 4.dp),
-    )
-}
 
 /**
  * One line: label left, value right. Tap acts. If [onStep] is given, sliding a finger across the row turns
