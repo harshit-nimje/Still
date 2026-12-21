@@ -53,17 +53,45 @@ class NudgesTest {
     }
 
     @Test fun aDayWithEverythingDoneIsNotNagged() {
-        assertNull(Nudges.pick(emptyList(), done = 3, rnd = Random(1)))
+        assertNull(Nudges.pick(emptyList(), done = 3, habits = emptyList(), today = 0L, rnd = Random(1)))
     }
 
     @Test fun anEmptyDayIsAskedAboutAndAnOpenOneNamesTheTask() {
-        val empty = Nudges.pick(emptyList(), done = 0, rnd = Random(1))
+        val empty = Nudges.pick(emptyList(), done = 0, habits = emptyList(), today = 0L, rnd = Random(1))
         assertNotNull(empty)
         repeat(50) {
-            val (title, body) = Nudges.pick(listOf("Write report", "Call mum"), done = 0, rnd = Random(it.toLong()))!!
+            val (title, body) = Nudges.pick(
+                listOf("Write report", "Call mum"), done = 0, habits = emptyList(), today = 0L, rnd = Random(it.toLong()),
+            )!!
             assertTrue(title.isNotBlank())
             assertTrue("Write report" in title || "Write report" in body)
             assertTrue("Call mum" !in title && "Call mum" !in body)
         }
+    }
+
+    // ---- habits are their own calendar ---------------------------------------------------------
+
+    @Test fun aHabitNotDoneIsRememberedEvenOnAFinishedDay() {
+        val walk = Habit(1, "Walk", HabitKind.BUILD, created = 100, days = emptySet())
+        repeat(50) {
+            val (title, body) = Nudges.pick(emptyList(), done = 4, habits = listOf(walk), today = 110, rnd = Random(it.toLong()))!!
+            assertTrue("Walk" in title || "Walk" in body)
+        }
+    }
+
+    @Test fun aHabitDoneTodayIsNotNudged() {
+        val walk = Habit(1, "Walk", HabitKind.BUILD, created = 100, days = setOf(110))
+        assertNull(Nudges.pick(emptyList(), done = 4, habits = listOf(walk), today = 110, rnd = Random(3)))
+    }
+
+    @Test fun aHabitNotYetStartedIsNotNudged() {
+        val walk = Habit(1, "Walk", HabitKind.BUILD, created = 200, days = emptySet())
+        assertNull(Nudges.pick(emptyList(), done = 4, habits = listOf(walk), today = 110, rnd = Random(3)))
+    }
+
+    @Test fun aQuitStreakStillHoldingGetsAWordWhenTheListIsEmpty() {
+        val quit = Habit(2, "Smoking", HabitKind.QUIT, created = 100, days = emptySet())
+        val (title, body) = Nudges.pick(emptyList(), done = 0, habits = listOf(quit), today = 110, rnd = Random(3))!!
+        assertTrue("Smoking" in title || "Smoking" in body)
     }
 }

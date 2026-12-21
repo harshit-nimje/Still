@@ -81,14 +81,51 @@ object Nudges {
         "An empty list is a decision. Is it yours?",
     )
 
+    private val HABIT_DUE = listOf(
+        "“%s” is still open today.",
+        "“%s” — not yet today.",
+        "You said “%s” every day.",
+        "“%s”. Before the day gets away.",
+    )
+
+    private val HABIT_HELD = listOf(
+        "“%s”: %d days. Keep it.",
+        "Day %d of “%s”.",
+    )
+
     private fun <T> List<T>.pick(r: Random): T = this[r.nextInt(size)]
 
     /**
-     * What to say, given what is open. First open task is the one in your hands. Returns title and body, or
-     * null when there is nothing to say: a day with everything done is not nagged.
+     * What to say, given what is open and what is being built or quit. First open task is the one in your hands.
+     *
+     * A habit gets a word on its own terms. A build you have not done today is the one thing that only works if it
+     * is remembered, so it is worth saying even on a day whose list is finished. A quit that is still holding is
+     * worth saying because nothing else in the day marks it.
+     *
+     * Returns title and body, or null when there is nothing to say.
      */
-    fun pick(open: List<String>, done: Int, rnd: Random): Pair<String, String>? {
-        if (open.isEmpty()) return if (done > 0) null else EMPTY.pick(rnd) to ""
+    fun pick(
+        open: List<String>,
+        done: Int,
+        habits: List<Habit>,
+        today: Long,
+        rnd: Random,
+    ): Pair<String, String>? {
+        val due = habits.filter { it.kind == HabitKind.BUILD && today >= it.created && today !in it.days }
+        if (due.isNotEmpty()) {
+            val finished = open.isEmpty() && done > 0
+            if (finished || rnd.nextInt(100) < 40) {
+                return HABIT_DUE.pick(rnd).format(due[rnd.nextInt(due.size)].name) to ""
+            }
+        }
+        if (open.isEmpty()) {
+            val holding = habits.filter { it.kind == HabitKind.QUIT && today >= it.created && today !in it.days }
+            if (holding.isNotEmpty()) {
+                val h = holding[rnd.nextInt(holding.size)]
+                return HABIT_HELD.pick(rnd).format(h.name, Habits.streak(h, today)) to ""
+            }
+            return if (done > 0) null else EMPTY.pick(rnd) to ""
+        }
         val first = open.first()
         return if (rnd.nextInt(100) < 45) ABOUT_TASK.pick(rnd).format(first) to ""
         else GENERIC.pick(rnd) to "Next: $first"
